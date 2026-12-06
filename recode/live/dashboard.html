@@ -1,0 +1,926 @@
+<!DOCTYPE html>
+<html lang="fr" data-theme="light">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ReCode · Agents en direct</title>
+<script>
+  // Thème appliqué avant l'affichage pour éviter un flash blanc.
+  (function () {
+    var saved = localStorage.getItem("recode-theme");
+    var dark = saved ? saved === "dark" : window.matchMedia("(prefers-color-scheme: dark)").matches;
+    document.documentElement.setAttribute("data-theme", dark ? "dark" : "light");
+  })();
+</script>
+<style>
+  :root {
+    --bg: #f5f6f8; --surface: #ffffff; --surface-2: #f9fafb; --border: #e5e7eb; --border-strong: #d1d5db;
+    --text: #0f172a; --muted: #64748b; --faint: #94a3b8;
+    --scanner: #6366f1; --builder: #f59e0b; --verifier: #10b981; --system: #64748b; --crawler: #0ea5e9;
+    --danger: #ef4444; --warning: #f59e0b; --ok: #10b981; --info: #3b82f6;
+    --shadow: 0 1px 2px rgba(15, 23, 42, .04), 0 1px 3px rgba(15, 23, 42, .06);
+    --radius: 14px;
+    --mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    color-scheme: light;
+  }
+  [data-theme="dark"] {
+    --bg: #0a0c10; --surface: #11141b; --surface-2: #151922; --border: #1f2430; --border-strong: #2b3242;
+    --text: #e6e9f0; --muted: #8b93a7; --faint: #5b6378;
+    --shadow: 0 1px 2px rgba(0, 0, 0, .3);
+    color-scheme: dark;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; }
+  body {
+    font: 14px/1.5 Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    background: var(--bg); color: var(--text); -webkit-font-smoothing: antialiased;
+    transition: background .2s, color .2s;
+  }
+  a { color: inherit; }
+  .mono { font-family: var(--mono); font-size: 12px; }
+  .muted { color: var(--muted); }
+
+  /* ---------- Header ---------- */
+  header.top {
+    position: sticky; top: 0; z-index: 20; display: flex; align-items: center; gap: 16px;
+    padding: 12px 24px; background: color-mix(in srgb, var(--surface) 85%, transparent);
+    backdrop-filter: blur(10px); border-bottom: 1px solid var(--border);
+  }
+  .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 16px; letter-spacing: -.01em; }
+  .brand-mark {
+    width: 30px; height: 30px; border-radius: 9px; display: grid; place-items: center; color: #fff;
+    background: linear-gradient(135deg, var(--scanner), var(--verifier));
+  }
+  .brand small { font-weight: 500; color: var(--muted); }
+  .target { display: flex; align-items: center; gap: 10px; min-width: 0; flex: 1; }
+  .target .url {
+    font-family: var(--mono); font-size: 12.5px; padding: 5px 10px; border-radius: 8px; background: var(--surface-2);
+    border: 1px solid var(--border); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 380px;
+  }
+  .chip {
+    display: inline-flex; align-items: center; gap: 6px; padding: 3px 9px; border-radius: 999px; font-size: 12px;
+    font-weight: 500; border: 1px solid var(--border); background: var(--surface-2); white-space: nowrap;
+  }
+  .status-pill { font-weight: 600; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--faint); flex: none; }
+  .dot.live { background: var(--ok); box-shadow: 0 0 0 0 color-mix(in srgb, var(--ok) 60%, transparent); animation: pulse 1.6s infinite; }
+  .dot.err { background: var(--danger); }
+  .dot.done { background: var(--info); }
+  @keyframes pulse { 0% { box-shadow: 0 0 0 0 color-mix(in srgb, currentColor 0%, rgba(16,185,129,.55)); }
+                     70% { box-shadow: 0 0 0 8px rgba(16,185,129,0); } 100% { box-shadow: 0 0 0 0 rgba(16,185,129,0); } }
+  .header-right { display: flex; align-items: center; gap: 10px; margin-left: auto; }
+  .timer { font-family: var(--mono); font-size: 13px; font-weight: 600; }
+  .icon-btn {
+    width: 36px; height: 36px; border-radius: 10px; border: 1px solid var(--border); background: var(--surface);
+    color: var(--text); display: grid; place-items: center; cursor: pointer; transition: background .15s, transform .1s;
+  }
+  .icon-btn:hover { background: var(--surface-2); }
+  .icon-btn:active { transform: scale(.96); }
+  .icon-btn svg { width: 18px; height: 18px; }
+  [data-theme="dark"] .sun { display: block; } [data-theme="dark"] .moon { display: none; }
+  [data-theme="light"] .sun { display: none; } [data-theme="light"] .moon { display: block; }
+
+  main { padding: 20px 24px 40px; max-width: 1680px; margin: 0 auto; display: grid; gap: 18px; }
+  .card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow); }
+  .card-h { display: flex; align-items: center; gap: 10px; padding: 14px 16px; border-bottom: 1px solid var(--border); }
+  .card-h h2 { margin: 0; font-size: 14px; font-weight: 650; letter-spacing: -.005em; }
+  .card-h .sub { color: var(--muted); font-size: 12.5px; }
+  .card-h .right { margin-left: auto; display: flex; gap: 8px; align-items: center; }
+  .card-b { padding: 16px; }
+  .empty { color: var(--faint); text-align: center; padding: 28px 12px; font-size: 13px; }
+
+  /* ---------- KPIs ---------- */
+  .kpis { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 12px; }
+  .kpi { padding: 14px 16px; }
+  .kpi .label { font-size: 12px; color: var(--muted); font-weight: 500; }
+  .kpi .value { font-size: 24px; font-weight: 700; letter-spacing: -.02em; margin-top: 2px; font-variant-numeric: tabular-nums; }
+  .kpi .hint { font-size: 12px; color: var(--faint); margin-top: 2px; }
+
+  /* ---------- Pipeline ---------- */
+  .pipeline { display: grid; grid-template-columns: repeat(4, 1fr); gap: 0; padding: 18px 20px; position: relative; }
+  .stage { display: flex; align-items: center; gap: 12px; position: relative; }
+  .stage:not(:last-child)::after {
+    content: ""; flex: 1; height: 2px; margin: 0 14px; border-radius: 2px; background: var(--border);
+  }
+  .stage.done:not(:last-child)::after { background: linear-gradient(90deg, var(--c), color-mix(in srgb, var(--c) 30%, var(--border))); }
+  .stage .bubble {
+    width: 40px; height: 40px; border-radius: 12px; display: grid; place-items: center; flex: none;
+    background: var(--surface-2); border: 1px solid var(--border); color: var(--faint); transition: all .3s;
+  }
+  .stage .bubble svg { width: 20px; height: 20px; }
+  .stage.running .bubble { background: color-mix(in srgb, var(--c) 14%, var(--surface)); color: var(--c); border-color: var(--c);
+                           animation: glow 1.8s ease-in-out infinite; }
+  .stage.done .bubble { background: var(--c); color: #fff; border-color: var(--c); }
+  .stage.skipped .bubble { opacity: .5; }
+  @keyframes glow { 50% { box-shadow: 0 0 0 6px color-mix(in srgb, var(--c) 18%, transparent); } }
+  .stage .txt b { display: block; font-size: 13.5px; }
+  .stage .txt span { font-size: 12px; color: var(--muted); }
+
+  /* ---------- Agents ---------- */
+  .agents { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; }
+  .agent { position: relative; overflow: hidden; }
+  .agent::before { content: ""; position: absolute; inset: 0 0 auto 0; height: 3px; background: var(--c); opacity: .35; }
+  .agent.working::before { opacity: 1; background: linear-gradient(90deg, transparent, var(--c), transparent);
+                           background-size: 200% 100%; animation: slide 1.4s linear infinite; }
+  @keyframes slide { from { background-position: 200% 0; } to { background-position: -200% 0; } }
+  .agent-head { display: flex; align-items: center; gap: 12px; padding: 16px 16px 10px; }
+  .avatar { width: 42px; height: 42px; border-radius: 12px; display: grid; place-items: center; color: #fff; background: var(--c); flex: none; }
+  .avatar svg { width: 22px; height: 22px; }
+  .agent-head h3 { margin: 0; font-size: 15px; }
+  .agent-head p { margin: 0; font-size: 12.5px; color: var(--muted); }
+  .agent-head .state { margin-left: auto; }
+  .state.idle { color: var(--muted); }
+  .state.working { color: var(--c); border-color: color-mix(in srgb, var(--c) 40%, var(--border));
+                   background: color-mix(in srgb, var(--c) 10%, var(--surface)); }
+  .state.done { color: var(--ok); }
+  .state.error { color: var(--danger); }
+  .now {
+    margin: 0 16px; padding: 10px 12px; border-radius: 10px; background: var(--surface-2); border: 1px dashed var(--border-strong);
+    font-family: var(--mono); font-size: 12px; min-height: 40px; display: flex; align-items: center; gap: 8px;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .now .cursor { width: 7px; height: 14px; background: var(--c); animation: blink 1s steps(1) infinite; flex: none; }
+  @keyframes blink { 50% { opacity: 0; } }
+  .metrics { display: grid; grid-template-columns: repeat(4, 1fr); gap: 1px; background: var(--border); margin: 14px 16px 0; border-radius: 10px; overflow: hidden; border: 1px solid var(--border); }
+  .metric { background: var(--surface); padding: 8px 10px; }
+  .metric span { display: block; font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
+  .metric b { font-size: 15px; font-variant-numeric: tabular-nums; }
+  .agent-foot { padding: 12px 16px 16px; display: grid; gap: 8px; }
+  .thought { font-size: 12.5px; color: var(--muted); border-left: 2px solid var(--c); padding: 2px 0 2px 10px; max-height: 60px; overflow: hidden; }
+  .files { display: flex; flex-wrap: wrap; gap: 6px; }
+  .files .chip { font-family: var(--mono); font-size: 11.5px; }
+  .progress { height: 6px; border-radius: 999px; background: var(--surface-2); overflow: hidden; border: 1px solid var(--border); }
+  .progress > i { display: block; height: 100%; background: var(--c); width: 0; transition: width .4s; }
+
+  /* ---------- Feed + Preview ---------- */
+  .split { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 18px; }
+  .feed { height: 640px; overflow: auto; padding: 6px 0; scroll-behavior: smooth; }
+  .ev { display: grid; grid-template-columns: 52px 26px minmax(0, 1fr); gap: 8px; padding: 6px 16px; align-items: start; animation: appear .25s ease-out; }
+  .ev:hover { background: var(--surface-2); }
+  @keyframes appear { from { opacity: 0; transform: translateY(4px); } }
+  .ev .t { font-family: var(--mono); font-size: 11.5px; color: var(--faint); padding-top: 3px; }
+  .ev .ic { width: 24px; height: 24px; border-radius: 7px; display: grid; place-items: center; color: var(--c);
+            background: color-mix(in srgb, var(--c) 13%, transparent); }
+  .ev .ic svg { width: 14px; height: 14px; }
+  .ev .body { min-width: 0; }
+  .ev .line { font-size: 13px; overflow-wrap: anywhere; }
+  .ev .line .who { font-weight: 600; color: var(--c); margin-right: 4px; }
+  .ev .line code { font-family: var(--mono); font-size: 12px; background: var(--surface-2); padding: 1px 5px; border-radius: 5px; border: 1px solid var(--border); }
+  .ev .detail { font-size: 12px; color: var(--muted); margin-top: 2px; white-space: pre-wrap; max-height: 72px; overflow: hidden; }
+  .ev.err .line, .ev.err .detail { color: var(--danger); }
+  .ev.big .line { font-weight: 600; }
+  .filters { display: flex; gap: 6px; flex-wrap: wrap; }
+  .filters button {
+    border: 1px solid var(--border); background: var(--surface); color: var(--muted); border-radius: 999px; padding: 3px 10px;
+    font: inherit; font-size: 12px; cursor: pointer;
+  }
+  .filters button.on { color: var(--text); border-color: var(--border-strong); background: var(--surface-2); font-weight: 600; }
+  .filters button i { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--c); margin-right: 5px; }
+  .toggle { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); cursor: pointer; user-select: none; }
+
+  .preview-wrap { height: 640px; display: grid; place-items: start center; background:
+      repeating-conic-gradient(var(--surface-2) 0% 25%, var(--surface) 0% 50%) 0 0/18px 18px; border-radius: 0 0 var(--radius) var(--radius); overflow: hidden; position: relative; }
+  .device { height: 100%; width: 100%; transition: width .35s ease; background: #fff; box-shadow: 0 0 0 1px var(--border); }
+  .device iframe { width: 100%; height: 100%; border: 0; display: block; background: #fff; }
+  .seg { display: inline-flex; border: 1px solid var(--border); border-radius: 9px; overflow: hidden; }
+  .seg button { border: 0; background: var(--surface); color: var(--muted); padding: 5px 9px; cursor: pointer; display: grid; place-items: center; }
+  .seg button + button { border-left: 1px solid var(--border); }
+  .seg button.on { background: var(--surface-2); color: var(--text); }
+  .seg svg { width: 15px; height: 15px; }
+  select { font: inherit; font-size: 12.5px; padding: 5px 8px; border-radius: 8px; border: 1px solid var(--border); background: var(--surface); color: var(--text); }
+  .flash { position: absolute; top: 12px; right: 12px; padding: 6px 10px; border-radius: 8px; font-size: 12px; font-weight: 600;
+           background: var(--builder); color: #111; opacity: 0; transition: opacity .3s; pointer-events: none; }
+  .flash.show { opacity: 1; }
+  .placeholder { position: absolute; inset: 0; display: grid; place-items: center; text-align: center; color: var(--muted); padding: 30px; }
+  .placeholder svg { width: 42px; height: 42px; color: var(--faint); margin-bottom: 8px; }
+
+  /* ---------- Timeline ---------- */
+  .gantt { display: grid; gap: 10px; }
+  .g-row { display: grid; grid-template-columns: 120px minmax(0, 1fr); align-items: center; gap: 12px; }
+  .g-row .name { font-size: 12.5px; font-weight: 600; display: flex; align-items: center; gap: 6px; }
+  .g-row .name i { width: 8px; height: 8px; border-radius: 3px; background: var(--c); }
+  .g-track { position: relative; height: 24px; background: var(--surface-2); border-radius: 7px; border: 1px solid var(--border); overflow: hidden; }
+  .g-seg { position: absolute; top: 3px; bottom: 3px; border-radius: 5px; background: var(--c); opacity: .85; min-width: 3px; }
+  .g-seg.live { background: repeating-linear-gradient(45deg, var(--c), var(--c) 6px, color-mix(in srgb, var(--c) 70%, #fff) 6px, color-mix(in srgb, var(--c) 70%, #fff) 12px); }
+  .g-axis { display: flex; justify-content: space-between; margin-left: 132px; font-family: var(--mono); font-size: 11px; color: var(--faint); }
+
+  /* ---------- Grids ---------- */
+  .grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; }
+  .grid-3 { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr) minmax(0, 1fr); gap: 18px; }
+
+  /* Images */
+  .gallery { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 12px; }
+  .img { border: 1px solid var(--border); border-radius: 12px; overflow: hidden; background: var(--surface-2); position: relative; animation: appear .3s; }
+  .img .ph { aspect-ratio: 4/3; background: var(--surface-2) center/cover no-repeat; position: relative; }
+  .img .ph.scan::after { content: ""; position: absolute; inset: 0; background: linear-gradient(180deg, transparent 40%, color-mix(in srgb, var(--scanner) 45%, transparent) 50%, transparent 60%);
+                         background-size: 100% 220%; animation: scan 1.4s linear infinite; }
+  @keyframes scan { from { background-position: 0 -100%; } to { background-position: 0 200%; } }
+  .img .meta { padding: 8px 10px; font-size: 11.5px; }
+  .img .meta b { display: block; font-family: var(--mono); font-weight: 500; font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .img .meta p { margin: 4px 0 0; color: var(--muted); line-height: 1.35; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+  .img .badge { position: absolute; top: 6px; left: 6px; z-index: 1; }
+  .img.dup { opacity: .55; }
+  .tag { display: inline-block; font-size: 10.5px; font-weight: 600; padding: 2px 7px; border-radius: 6px; background: rgba(15,23,42,.75); color: #fff; }
+  .tag.ok { background: var(--ok); } .tag.warn { background: var(--warning); color: #111; } .tag.scanner { background: var(--scanner); }
+
+  /* Issues */
+  .rounds { display: grid; gap: 14px; }
+  .round { border: 1px solid var(--border); border-radius: 12px; overflow: hidden; }
+  .round-h { display: flex; align-items: center; gap: 10px; padding: 10px 12px; background: var(--surface-2); border-bottom: 1px solid var(--border); font-size: 13px; }
+  .round-h b { font-size: 13.5px; }
+  .round-h .right { margin-left: auto; display: flex; gap: 6px; }
+  .issue { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 10px; padding: 9px 12px; border-top: 1px solid var(--border); font-size: 13px; align-items: start; }
+  .issue:first-of-type { border-top: 0; }
+  .issue.fixed .desc { color: var(--muted); text-decoration: line-through; text-decoration-color: color-mix(in srgb, var(--muted) 60%, transparent); }
+  .sev { font-size: 10.5px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; padding: 2px 7px; border-radius: 6px; }
+  .sev.blocking { background: color-mix(in srgb, var(--danger) 15%, transparent); color: var(--danger); }
+  .sev.major { background: color-mix(in srgb, var(--warning) 18%, transparent); color: #b45309; }
+  [data-theme="dark"] .sev.major { color: var(--warning); }
+  .sev.minor { background: var(--surface-2); color: var(--muted); border: 1px solid var(--border); }
+  .issue .src { font-size: 11px; color: var(--faint); }
+  .issue .fix { font-size: 12px; color: var(--muted); margin-top: 2px; }
+  .check { color: var(--ok); font-weight: 700; font-size: 12px; white-space: nowrap; }
+  .summary-box { padding: 10px 12px; font-size: 12.5px; color: var(--muted); border-top: 1px solid var(--border); }
+
+  /* Data */
+  dl.kv { display: grid; grid-template-columns: 110px minmax(0, 1fr); gap: 8px 12px; margin: 0; font-size: 13px; }
+  dl.kv dt { color: var(--muted); }
+  dl.kv dd { margin: 0; overflow-wrap: anywhere; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th, td { text-align: left; padding: 7px 8px; border-bottom: 1px solid var(--border); font-variant-numeric: tabular-nums; }
+  th { font-size: 11.5px; color: var(--muted); font-weight: 600; text-transform: uppercase; letter-spacing: .04em; }
+  td.r, th.r { text-align: right; }
+  .hours td:first-child { text-transform: capitalize; font-weight: 600; width: 110px; }
+  .removed li { margin-bottom: 6px; font-size: 12.5px; }
+  .removed { padding-left: 18px; margin: 8px 0 0; color: var(--muted); }
+  .guard { display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px; border-radius: 10px; background: var(--surface-2); border: 1px solid var(--border); font-size: 13px; }
+  .guard svg { width: 18px; height: 18px; flex: none; color: var(--ok); margin-top: 1px; }
+  .guard + .guard { margin-top: 10px; }
+
+  .bar { display: flex; height: 10px; border-radius: 999px; overflow: hidden; background: var(--surface-2); min-width: 80px; border: 1px solid var(--border); }
+  .bar i { display: block; height: 100%; }
+  .legend { display: flex; gap: 14px; font-size: 12px; color: var(--muted); }
+  .legend span::before { content: ""; display: inline-block; width: 9px; height: 9px; border-radius: 3px; margin-right: 5px; background: var(--c); vertical-align: -1px; }
+
+  .links { display: flex; gap: 8px; flex-wrap: wrap; }
+  .btn { display: inline-flex; align-items: center; gap: 6px; padding: 6px 11px; border-radius: 9px; border: 1px solid var(--border);
+         background: var(--surface); color: var(--text); text-decoration: none; font-size: 12.5px; font-weight: 500; }
+  .btn:hover { background: var(--surface-2); }
+  .btn svg { width: 14px; height: 14px; }
+  .banner { padding: 12px 16px; border-radius: 12px; font-size: 13.5px; display: none; }
+  .banner.show { display: block; }
+  .banner.err { background: color-mix(in srgb, var(--danger) 12%, var(--surface)); border: 1px solid color-mix(in srgb, var(--danger) 40%, var(--border)); color: var(--danger); }
+  .banner.ok { background: color-mix(in srgb, var(--ok) 10%, var(--surface)); border: 1px solid color-mix(in srgb, var(--ok) 35%, var(--border)); }
+
+  @media (max-width: 1280px) { .kpis { grid-template-columns: repeat(4, 1fr); } .grid-3 { grid-template-columns: 1fr 1fr; } }
+  @media (max-width: 1100px) { .agents, .split, .grid-2, .grid-3 { grid-template-columns: 1fr; } .pipeline { grid-template-columns: 1fr 1fr; gap: 14px; } .stage::after { display: none; } }
+  @media (max-width: 640px) { .kpis { grid-template-columns: 1fr 1fr; } header.top { flex-wrap: wrap; } .target .url { max-width: 200px; } }
+</style>
+</head>
+<body>
+
+<!-- Bibliothèque d'icônes (SVG), réutilisées partout via <use> -->
+<svg width="0" height="0" style="position:absolute">
+  <symbol id="i-globe" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M2 12h20M12 2a15 15 0 0 1 0 20M12 2a15 15 0 0 0 0 20"/></symbol>
+  <symbol id="i-scan" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7V5a2 2 0 0 1 2-2h2M17 3h2a2 2 0 0 1 2 2v2M21 17v2a2 2 0 0 1-2 2h-2M7 21H5a2 2 0 0 1-2-2v-2"/><path d="M7 12h10"/></symbol>
+  <symbol id="i-build" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m16 18 6-6-6-6M8 6l-6 6 6 6"/></symbol>
+  <symbol id="i-verify" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/></symbol>
+  <symbol id="i-read" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></symbol>
+  <symbol id="i-write" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M12 18v-6M9 15h6"/></symbol>
+  <symbol id="i-edit" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></symbol>
+  <symbol id="i-folder" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></symbol>
+  <symbol id="i-image" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-5-5L5 21"/></symbol>
+  <symbol id="i-think" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></symbol>
+  <symbol id="i-play" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="6 3 20 12 6 21 6 3"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></symbol>
+  <symbol id="i-alert" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/><path d="M12 9v4M12 17h.01"/></symbol>
+  <symbol id="i-shield" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></symbol>
+  <symbol id="i-loop" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 2v6h-6M3 12a9 9 0 0 1 15-6.7L21 8M3 22v-6h6M21 12a9 9 0 0 1-15 6.7L3 16"/></symbol>
+  <symbol id="i-desktop" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/></symbol>
+  <symbol id="i-tablet" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="2" width="16" height="20" rx="2"/><path d="M12 18h.01"/></symbol>
+  <symbol id="i-phone" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="2" width="12" height="20" rx="2"/><path d="M12 18h.01"/></symbol>
+  <symbol id="i-ext" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6M15 3h6v6M10 14 21 3"/></symbol>
+  <symbol id="i-reload" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/></symbol>
+  <symbol id="i-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></symbol>
+  <symbol id="i-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></symbol>
+  <symbol id="i-file" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/></symbol>
+</svg>
+
+<header class="top">
+  <div class="brand">
+    <div class="brand-mark"><svg width="17" height="17"><use href="#i-loop"/></svg></div>
+    <div>ReCode <small>· agents en direct</small></div>
+  </div>
+  <div class="target">
+    <span class="url" id="h-url" title="">en attente du lancement…</span>
+    <span class="chip" id="h-model">—</span>
+    <span class="chip status-pill" id="h-status"><span class="dot" id="h-dot"></span><span id="h-status-txt">Connexion…</span></span>
+  </div>
+  <div class="header-right">
+    <span class="timer" id="h-timer" title="Durée du lancement">00:00</span>
+    <button class="icon-btn" id="theme-toggle" type="button" aria-label="Basculer le thème clair / sombre" title="Thème clair / sombre">
+      <svg class="sun"><use href="#i-sun"/></svg>
+      <svg class="moon"><use href="#i-moon"/></svg>
+    </button>
+  </div>
+</header>
+
+<main>
+  <div class="banner err" id="banner-err"></div>
+  <div class="banner ok" id="banner-ok"></div>
+
+  <!-- KPIs -->
+  <section class="kpis">
+    <div class="card kpi"><div class="label">Coût estimé</div><div class="value" id="k-cost">$0.00</div><div class="hint" id="k-cost-h">tarif du modèle</div></div>
+    <div class="card kpi"><div class="label">Tokens lus</div><div class="value" id="k-in">0</div><div class="hint" id="k-in-h">0 % servis par le cache</div></div>
+    <div class="card kpi"><div class="label">Tokens écrits</div><div class="value" id="k-out">0</div><div class="hint">réflexion comprise</div></div>
+    <div class="card kpi"><div class="label">Agents lancés</div><div class="value" id="k-agents">0</div><div class="hint" id="k-agents-h">0 en cours</div></div>
+    <div class="card kpi"><div class="label">Appels d'outils</div><div class="value" id="k-tools">0</div><div class="hint" id="k-tools-h">lectures, écritures, recherches</div></div>
+    <div class="card kpi"><div class="label">Tour de vérification</div><div class="value" id="k-round">—</div><div class="hint" id="k-round-h">boucle Vérificateur ↔ Builder</div></div>
+    <div class="card kpi"><div class="label">Problèmes ouverts</div><div class="value" id="k-issues">—</div><div class="hint" id="k-issues-h">bloquants + importants</div></div>
+  </section>
+
+  <!-- Pipeline -->
+  <section class="card pipeline" id="pipeline">
+    <div class="stage" data-step="crawl" style="--c: var(--crawler)"><div class="bubble"><svg><use href="#i-globe"/></svg></div><div class="txt"><b>Crawler</b><span id="st-crawl">code Python · pages & images</span></div></div>
+    <div class="stage" data-step="scan" style="--c: var(--scanner)"><div class="bubble"><svg><use href="#i-scan"/></svg></div><div class="txt"><b>Scanner</b><span id="st-scan">IA · extrait le contenu</span></div></div>
+    <div class="stage" data-step="build" style="--c: var(--builder)"><div class="bubble"><svg><use href="#i-build"/></svg></div><div class="txt"><b>Builder</b><span id="st-build">IA · écrit le site</span></div></div>
+    <div class="stage" data-step="verify" style="--c: var(--verifier)"><div class="bubble"><svg><use href="#i-verify"/></svg></div><div class="txt"><b>Vérificateur</b><span id="st-verify">IA + contrôles · boucle de correction</span></div></div>
+  </section>
+
+  <!-- Agents -->
+  <section class="agents" id="agents"></section>
+
+  <!-- Feed + Preview -->
+  <section class="split">
+    <div class="card">
+      <div class="card-h">
+        <h2>Fil d'activité</h2><span class="sub" id="feed-count">0 événement</span>
+        <div class="right"><label class="toggle"><input type="checkbox" id="autoscroll" checked> suivre</label></div>
+      </div>
+      <div class="card-b" style="padding: 10px 16px; border-bottom: 1px solid var(--border)">
+        <div class="filters" id="filters">
+          <button class="on" data-f="all">Tout</button>
+          <button data-f="scanner" style="--c: var(--scanner)"><i></i>Scanner</button>
+          <button data-f="builder" style="--c: var(--builder)"><i></i>Builder</button>
+          <button data-f="verifier" style="--c: var(--verifier)"><i></i>Vérificateur</button>
+          <button data-f="system" style="--c: var(--system)"><i></i>Système</button>
+        </div>
+      </div>
+      <div class="feed" id="feed"></div>
+    </div>
+    <div class="card">
+      <div class="card-h">
+        <h2>Le nouveau site, en construction</h2>
+        <div class="right">
+          <select id="pv-page" aria-label="Page affichée"><option value="index.html">index.html</option></select>
+          <div class="seg" id="pv-device">
+            <button class="on" data-w="100%" title="Ordinateur"><svg><use href="#i-desktop"/></svg></button>
+            <button data-w="820px" title="Tablette"><svg><use href="#i-tablet"/></svg></button>
+            <button data-w="390px" title="Téléphone"><svg><use href="#i-phone"/></svg></button>
+          </div>
+          <button class="icon-btn" id="pv-reload" title="Recharger" style="width:32px;height:32px"><svg><use href="#i-reload"/></svg></button>
+          <a class="icon-btn" id="pv-open" title="Ouvrir dans un onglet" target="_blank" href="/out/site/index.html" style="width:32px;height:32px"><svg><use href="#i-ext"/></svg></a>
+        </div>
+      </div>
+      <div class="preview-wrap">
+        <div class="device" id="pv-device-box"><iframe id="pv-frame" title="Aperçu du nouveau site"></iframe></div>
+        <div class="placeholder" id="pv-ph"><div><svg><use href="#i-build"/></svg><div>Le site apparaîtra ici dès que le Builder écrit <b>index.html</b>.<br>Il se rechargera tout seul à chaque modification.</div></div></div>
+        <div class="flash" id="pv-flash">✎ mis à jour</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Timeline -->
+  <section class="card">
+    <div class="card-h"><h2>Chronologie</h2><span class="sub">qui travaille quand (chaque barre = un agent)</span></div>
+    <div class="card-b"><div class="gantt" id="gantt"></div><div class="g-axis" id="g-axis" style="margin-top:8px"></div></div>
+  </section>
+
+  <!-- Images -->
+  <section class="card">
+    <div class="card-h"><h2>Photos de l'ancien site</h2><span class="sub" id="img-sub">téléchargées par le crawler, triées par Python, décrites par l'IA</span>
+      <div class="right"><span class="chip" id="img-count">0 image</span></div></div>
+    <div class="card-b"><div class="gallery" id="gallery"><div class="empty">Les images apparaîtront pendant le crawl.</div></div></div>
+  </section>
+
+  <!-- Verification + Data -->
+  <section class="grid-2">
+    <div class="card">
+      <div class="card-h"><h2>Boucle de vérification</h2><span class="sub">problèmes trouvés à chaque tour, puis corrigés par le Builder</span></div>
+      <div class="card-b"><div class="rounds" id="rounds"><div class="empty">Le Vérificateur n'a pas encore commencé.</div></div></div>
+    </div>
+    <div class="card">
+      <div class="card-h"><h2>Données extraites</h2><span class="sub">content.json, produit par le Scanner</span></div>
+      <div class="card-b" id="data"><div class="empty">En attente du Scanner.</div></div>
+    </div>
+  </section>
+
+  <section class="grid-3">
+    <div class="card">
+      <div class="card-h"><h2>Coût par agent</h2>
+        <div class="right legend"><span style="--c: color-mix(in srgb, var(--info) 45%, transparent)">cache</span><span style="--c: var(--info)">lu</span><span style="--c: var(--builder)">écrit</span></div></div>
+      <div class="card-b" style="padding: 6px 16px 12px"><table id="costs"><thead><tr><th>Agent</th><th>Tokens</th><th class="r">Durée</th><th class="r">Coût</th></tr></thead><tbody></tbody></table></div>
+    </div>
+    <div class="card">
+      <div class="card-h"><h2>Garde-fous</h2><span class="sub">ce que le code a bloqué ou retiré</span></div>
+      <div class="card-b" id="guards">
+        <div class="guard"><svg><use href="#i-shield"/></svg><div><b>Écriture limitée à site/</b><div class="muted" id="g-write">Aucune tentative bloquée.</div></div></div>
+        <div class="guard"><svg><use href="#i-shield"/></svg><div><b>Ancrage dans l'ancien site</b><div class="muted" id="g-ground">En attente du Scanner.</div><ul class="removed" id="g-removed"></ul></div></div>
+        <div class="guard"><svg><use href="#i-shield"/></svg><div><b>Contrôles automatiques</b><div class="muted" id="g-auto">Pas encore lancés.</div></div></div>
+      </div>
+    </div>
+    <div class="card">
+      <div class="card-h"><h2>Fichiers produits</h2></div>
+      <div class="card-b">
+        <div class="links" id="links">
+          <a class="btn" href="/out/site/index.html" target="_blank"><svg><use href="#i-globe"/></svg>Nouveau site</a>
+          <a class="btn" href="/out/content.json" target="_blank"><svg><use href="#i-file"/></svg>content.json</a>
+          <a class="btn" href="/out/content.md" target="_blank"><svg><use href="#i-file"/></svg>content.md</a>
+          <a class="btn" href="/out/REPORT.md" target="_blank"><svg><use href="#i-file"/></svg>REPORT.md</a>
+          <a class="btn" href="/out/summary.json" target="_blank"><svg><use href="#i-file"/></svg>summary.json</a>
+          <a class="btn" href="/out/events.jsonl" target="_blank"><svg><use href="#i-file"/></svg>events.jsonl</a>
+        </div>
+        <p class="muted" style="font-size:12.5px; margin: 14px 0 0">Les fichiers apparaissent au fil des étapes. <code class="mono">events.jsonl</code> contient tout ce que tu vois sur cette page : on peut revoir un lancement avec <code class="mono">--show</code>.</p>
+        <h3 style="font-size:13px; margin: 16px 0 8px">Pages du site</h3>
+        <div class="files" id="site-files"><span class="muted" style="font-size:12.5px">—</span></div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<script>
+"use strict";
+// ======================================================================
+//  État : tout ce que la page sait, reconstruit à partir des événements.
+// ======================================================================
+const ROLES = {
+  scanner:  { name: "Scanner",      color: "var(--scanner)",  icon: "i-scan",   desc: "Comprend l'ancien site et extrait le contenu" },
+  builder:  { name: "Builder",      color: "var(--builder)",  icon: "i-build",  desc: "Écrit le nouveau site (HTML, CSS, JS)" },
+  verifier: { name: "Vérificateur", color: "var(--verifier)", icon: "i-verify", desc: "Compare ancien et nouveau, signale les problèmes" },
+};
+const S = {
+  run: null, start: null, end: null, status: "waiting", price: null,
+  agents: {},            // nom -> {role, start, end, status, turns, tools, in, cached, out, cost, last, text}
+  roles: { scanner: newRole(), builder: newRole(), verifier: newRole() },
+  images: {}, imgOrder: [], described: 0, toDescribe: 0,
+  rounds: [], autoChecks: {}, guards: 0, siteFiles: new Set(), toolCount: 0,
+  content: null, events: 0, maxRounds: 3, crawlPages: 0,
+};
+function newRole() { return { status: "idle", current: "", thought: "", files: [], agents: 0, done: 0 }; }
+
+// ---------- utilitaires ----------
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const fmt = (n) => (n || 0).toLocaleString("fr-BE");
+const short = (n) => n >= 1e6 ? (n / 1e6).toFixed(2).replace(".", ",") + " M" : n >= 1e4 ? Math.round(n / 1e3) + " k" : fmt(n);
+const money = (x) => "$" + (x || 0).toFixed(x >= 10 ? 1 : 2);
+const mmss = (s) => { s = Math.max(0, Math.round(s)); const m = Math.floor(s / 60); return String(m).padStart(2, "0") + ":" + String(s % 60).padStart(2, "0"); };
+const now = () => (S.end ?? (S.status === "running" ? Date.now() / 1000 : S.lastTs ?? Date.now() / 1000));
+const roleOf = (ev) => ev.role && ROLES[ev.role] ? ev.role : "system";
+const colorOf = (r) => (ROLES[r] ? ROLES[r].color : r === "crawler" ? "var(--crawler)" : "var(--system)");
+
+function agentCost(a) {
+  if (a.cost) return a.cost;
+  if (!S.price) return 0;                       // Claude : coût exact à la fin de l'agent
+  const [pin, pcache, pout] = S.price;
+  return ((a.in - a.cached) * pin + a.cached * pcache + a.out * pout) / 1e6;
+}
+
+// ======================================================================
+//  Traitement d'un événement
+// ======================================================================
+function handle(ev) {
+  S.events++; S.lastTs = ev.ts;
+  switch (ev.type) {
+    case "run_start":
+      S.run = ev; S.start = ev.ts; S.status = "running"; S.price = ev.price; S.maxRounds = ev.max_rounds || 3;
+      $("h-url").textContent = ev.url; $("h-url").title = ev.url;
+      $("h-model").textContent = (ev.provider === "gemini" ? "Gemini · " : "Claude · ") + ev.model;
+      $("k-cost-h").textContent = ev.price ? `tarif ${ev.model}` : "coût exact en fin d'agent";
+      feed("system", "i-play", `Lancement sur <code>${esc(ev.url)}</code>`, `${ev.provider} · ${ev.model} · max ${ev.max_rounds} tours`, true);
+      break;
+    case "step": stepEv(ev); break;
+    case "crawl_page":
+      S.crawlPages = ev.n;
+      $("st-crawl").textContent = `${ev.n} page(s) · ${S.imgOrder.length} image(s)`;
+      feed("system", "i-globe", `Crawler : page <code>${esc(ev.url)}</code>`, null, false, "crawler");
+      break;
+    case "crawl_image":
+      addImage(ev.file, { url: ev.url, context: ev.context, alt: ev.alt, bytes: ev.bytes, src: "/out/raw/images/" + encodeURIComponent(ev.file) });
+      $("st-crawl").textContent = `${S.crawlPages} page(s) · ${ev.n}/${ev.total} images`;
+      break;
+    case "images_analyzed":
+      for (const i of ev.images) addImage(i.file, { width: i.width, height: i.height, dup: i.duplicate_of,
+        src: i.thumb ? "/out/" + i.thumb : "/out/raw/images/" + encodeURIComponent(i.file), pending: !i.duplicate_of && !!i.thumb && Math.min(i.width, i.height) >= 48,
+        tiny: !i.duplicate_of && Math.min(i.width || 0, i.height || 0) < 48 });
+      S.toDescribe = ev.images.filter((i) => !i.duplicate_of && i.thumb && Math.min(i.width, i.height) >= 48).length;
+      const dups = ev.images.filter((i) => i.duplicate_of).length;
+      feed("scanner", "i-image", `Python a trié ${ev.images.length} images : ${dups} doublon(s) écarté(s)`, "Miniatures prêtes, description par l'IA en parallèle…", true);
+      break;
+    case "image_described":
+      S.described++;
+      addImage(ev.file, { desc: ev.description, kind: ev.kind, usable: ev.usable, pending: false, transcript: ev.transcript });
+      feed("scanner", "i-image", `Photo décrite : <code>${esc(ev.file)}</code>`, ev.description);
+      break;
+    case "agent_start": {
+      const r = roleOf(ev);
+      S.agents[ev.agent] = { role: r, start: ev.ts, end: null, status: "working", turns: 0, tools: 0, in: 0, cached: 0, out: 0, cost: 0, model: ev.model };
+      if (ROLES[r]) { S.roles[r].status = "working"; S.roles[r].agents++; S.roles[r].current = "réfléchit…"; }
+      if (!ev.agent.startsWith("image-"))
+        feed(r, "i-play", `<span class="who">${esc(label(ev.agent))}</span> démarre`, `outils : ${(ev.tools || []).join(", ")} · effort ${ev.effort || "—"} · consigne de ${fmt(ev.prompt_chars)} caractères`, true);
+      break;
+    }
+    case "agent_usage": {
+      const a = S.agents[ev.agent]; if (!a) break;
+      a.turns = ev.turn; a.in = ev.input_tokens; a.cached = ev.cached_tokens; a.out = ev.output_tokens;
+      break;
+    }
+    case "agent_text": {
+      const r = roleOf(ev);
+      if (/^\s*(```|\{|\[)/.test(ev.text || "")) break;   // JSON final : déjà affiché ailleurs
+      if (ROLES[r]) S.roles[r].thought = ev.text;
+      if (!ev.agent.startsWith("image-")) feed(r, "i-think", `<span class="who">${esc(label(ev.agent))}</span> écrit :`, ev.text);
+      break;
+    }
+    case "tool_call": toolEv(ev); break;
+    case "agent_end": {
+      const a = S.agents[ev.agent] || (S.agents[ev.agent] = { role: roleOf(ev), start: ev.ts - ev.duration_s });
+      Object.assign(a, { end: ev.ts, status: "done", turns: ev.turns, tools: ev.tools, in: ev.input_tokens, cached: ev.cached_tokens, out: ev.output_tokens, cost: ev.cost_usd });
+      const r = roleOf(ev);
+      if (ROLES[r]) { S.roles[r].done++; if (!anyWorking(r)) { S.roles[r].status = "done"; S.roles[r].current = "terminé"; } }
+      if (!ev.agent.startsWith("image-"))
+        feed(r, "i-check", `<span class="who">${esc(label(ev.agent))}</span> a terminé`, `${ev.turns} tours · ${ev.tools} outils · ${short(ev.input_tokens)} tokens lus · ${Math.round(ev.duration_s)} s${ev.cost_usd ? " · " + money(ev.cost_usd) : ""}`, true);
+      break;
+    }
+    case "agent_error": {
+      const r = roleOf(ev); const a = S.agents[ev.agent]; if (a) { a.status = "error"; a.end = ev.ts; }
+      if (ROLES[r]) { S.roles[r].status = "error"; S.roles[r].current = "erreur"; }
+      feed(r, "i-alert", `<span class="who">${esc(label(ev.agent))}</span> a échoué`, ev.error, true, null, true);
+      break;
+    }
+    case "content_ready":
+      S.content = ev; renderData();
+      $("g-ground").innerHTML = ev.removed.length ? `<b style="color:var(--text)">${ev.removed.length}</b> élément(s) retiré(s) car introuvables mot pour mot sur l'ancien site :` : "Rien à retirer : tout est prouvé par l'ancien site.";
+      $("g-removed").innerHTML = ev.removed.map((r) => `<li>${esc(r)}</li>`).join("");
+      $("st-scan").textContent = `${ev.pages} page(s) · ${ev.images_kept}/${ev.images_total} images retenues`;
+      if (ev.removed.length) feed("scanner", "i-shield", `Garde-fou : ${ev.removed.length} texte(s) inventé(s) retiré(s) de content.json`, ev.removed.slice(0, 3).join("\n"), true);
+      break;
+    case "auto_checks":
+      S.autoChecks[ev.round] = ev.issues;
+      $("g-auto").textContent = `Tour ${ev.round} : ${ev.issues.length} problème(s) détecté(s) par le code (coordonnées, horaires, images, liens…)`;
+      feed("verifier", "i-shield", `Contrôles automatiques (tour ${ev.round}) : ${ev.issues.length} problème(s)`, ev.issues.slice(0, 4).map((i) => "• " + i.description).join("\n"));
+      break;
+    case "round_start":
+      S.rounds[ev.round - 1] = S.rounds[ev.round - 1] || { round: ev.round, issues: null };
+      $("st-verify").textContent = `tour ${ev.round}/${S.maxRounds} en cours`;
+      break;
+    case "round_result":
+      S.rounds[ev.round - 1] = { round: ev.round, issues: ev.issues, summary: ev.summary, serious: ev.serious };
+      $("st-verify").textContent = ev.serious ? `tour ${ev.round} : ${ev.serious} problème(s) → correction` : `tour ${ev.round} : conforme ✓`;
+      feed("verifier", ev.serious ? "i-alert" : "i-check", `Tour ${ev.round} : ${ev.issues.length} problème(s), dont ${ev.serious} bloquant(s)/important(s)`, ev.summary, true);
+      renderRounds();
+      break;
+    case "fix_start":
+      S.rounds[ev.round - 1].fixing = true;
+      feed("builder", "i-loop", `Le Builder corrige ${ev.issues} problème(s) du tour ${ev.round}`, null, true);
+      renderRounds();
+      break;
+    case "run_end":
+      S.end = ev.ts; S.status = "done";
+      for (const r in S.roles) if (S.roles[r].status === "working") S.roles[r].status = "done";
+      const sm = ev.summary;
+      $("banner-ok").innerHTML = `<b>Terminé en ${mmss(S.end - S.start)}.</b> ${sm.rounds} tour(s) de vérification, ${sm.remaining_issues.length} problème(s) restant(s), coût estimé ${money(sm.total_cost_usd)}. <a href="/out/site/index.html" target="_blank">Ouvrir le site</a> · <a href="/out/REPORT.md" target="_blank">Lire le rapport</a>`;
+      $("banner-ok").classList.add("show");
+      feed("system", "i-check", "Lancement terminé", `${fmt(sm.tokens.input)} tokens lus · ${fmt(sm.tokens.output)} écrits · ${money(sm.total_cost_usd)}`, true);
+      reloadPreview();
+      break;
+    case "run_error":
+      S.status = "error"; S.end = ev.ts;
+      $("banner-err").textContent = "Erreur : " + ev.error; $("banner-err").classList.add("show");
+      feed("system", "i-alert", "Le lancement s'est arrêté sur une erreur", ev.error, true, null, true);
+      break;
+  }
+  scheduleRender();
+}
+
+function anyWorking(role) { return Object.values(S.agents).some((a) => a.role === role && a.status === "working"); }
+function label(name) {
+  if (name.startsWith("image-")) return "Descripteur d'image";
+  if (name === "scanner") return "Scanner";
+  if (name === "builder") return "Builder";
+  let m = name.match(/^builder-fix-(\d+)/); if (m) return `Builder (correction ${m[1]})`;
+  m = name.match(/^verifier-(\d+)/); if (m) return `Vérificateur (tour ${m[1]})`;
+  return name;
+}
+
+function stepEv(ev) {
+  const el = document.querySelector(`.stage[data-step="${ev.step}"]`);
+  if (el) { el.classList.remove("running", "done", "skipped"); el.classList.add(ev.status); }
+  if (ev.step === "crawl" && ev.status === "done") {
+    $("st-crawl").textContent = `${ev.pages} page(s) · ${ev.images} images`;
+    feed("system", "i-globe", `Crawl terminé : ${ev.pages} page(s), ${ev.images} images, ${ev.errors} erreur(s)`,
+      [ev.phones?.length ? "tél. : " + ev.phones.join(", ") : "", ev.emails?.length ? "e-mail : " + ev.emails.join(", ") : "", ev.socials?.length ? ev.socials.length + " lien(s) sociaux" : ""].filter(Boolean).join(" · "), true, "crawler");
+  }
+  if (ev.status === "skipped") $("st-" + ev.step).textContent = "repris d'un lancement précédent";
+}
+
+const TOOL_ICON = { Read: "i-read", Write: "i-write", Edit: "i-edit", Grep: "i-search", Glob: "i-folder" };
+const TOOL_VERB = { Read: "lit", Write: "écrit", Edit: "modifie", Grep: "cherche", Glob: "liste" };
+function toolEv(ev) {
+  S.toolCount++;
+  const r = roleOf(ev); const a = S.agents[ev.agent];
+  if (a) a.tools = (a.tools || 0) + 1;
+  const isImg = /\.(jpe?g|png|webp|gif)$/i.test(ev.target);
+  const verb = ev.tool === "Read" && isImg ? "regarde" : (TOOL_VERB[ev.tool] || ev.tool);
+  if (ROLES[r]) S.roles[r].current = `${verb} ${ev.target}`;
+  if (ev.guard) {
+    S.guards++;
+    $("g-write").innerHTML = `<b style="color:var(--danger)">${S.guards}</b> écriture(s) bloquée(s), dernière : <code class="mono">${esc(ev.target)}</code>`;
+  }
+  if ((ev.tool === "Write" || ev.tool === "Edit") && ev.ok && /^site\//.test(ev.target)) {
+    const f = ev.target.replace(/^site\//, "");
+    if (!S.roles.builder.files.includes(f)) S.roles.builder.files.push(f);
+    if (/\.html$/.test(f) && !S.siteFiles.has(f)) { S.siteFiles.add(f); refreshPages(); }
+    reloadPreview(f);
+  }
+  if (ev.agent.startsWith("image-")) return;           // trop de bruit dans le fil
+  const size = ev.size ? ` <span class="muted">(${fmt(ev.size)} car.)</span>` : "";
+  feed(r, TOOL_ICON[ev.tool] || "i-file", `<span class="who">${esc(label(ev.agent))}</span>${verb} <code>${esc(ev.target || "…")}</code>${size}`,
+    ev.ok ? null : ev.error, false, null, !ev.ok);
+}
+
+// ======================================================================
+//  Fil d'activité
+// ======================================================================
+let filter = "all";
+function feed(role, icon, html, detail, big = false, colorRole = null, err = false) {
+  const box = $("feed");
+  const el = document.createElement("div");
+  el.className = "ev" + (big ? " big" : "") + (err ? " err" : "");
+  el.dataset.role = role;
+  el.style.setProperty("--c", colorOf(colorRole || role));
+  const t = S.start ? mmss((S.lastTs || S.start) - S.start) : "00:00";
+  el.innerHTML = `<span class="t">${t}</span><span class="ic"><svg><use href="#${icon}"/></svg></span>
+    <div class="body"><div class="line">${html}</div>${detail ? `<div class="detail">${esc(detail)}</div>` : ""}</div>`;
+  if (filter !== "all" && filter !== role) el.style.display = "none";
+  box.appendChild(el);
+  while (box.children.length > 600) box.removeChild(box.firstChild);
+  $("feed-count").textContent = `${fmt(box.children.length)} événement${box.children.length > 1 ? "s" : ""}`;
+  if ($("autoscroll").checked) pendingScroll = true;
+}
+let pendingScroll = false;
+$("filters").addEventListener("click", (e) => {
+  const b = e.target.closest("button"); if (!b) return;
+  filter = b.dataset.f;
+  for (const x of $("filters").children) x.classList.toggle("on", x === b);
+  for (const el of $("feed").children) el.style.display = filter === "all" || el.dataset.role === filter ? "" : "none";
+});
+
+// ======================================================================
+//  Aperçu du site
+// ======================================================================
+let currentPage = "index.html", reloadTimer = null;
+function refreshPages() {
+  const sel = $("pv-page"), keep = sel.value;
+  const pages = [...S.siteFiles].sort((a, b) => (a === "index.html" ? -1 : b === "index.html" ? 1 : a.localeCompare(b)));
+  sel.innerHTML = pages.map((p) => `<option ${p === keep ? "selected" : ""}>${esc(p)}</option>`).join("");
+  $("site-files").innerHTML = pages.map((p) => `<a class="chip" href="/out/site/${encodeURI(p)}" target="_blank">${esc(p)}</a>`).join("");
+}
+function reloadPreview(changed) {
+  if (changed && /\.html$/.test(changed) && changed !== currentPage && !S.siteFiles.has(currentPage)) currentPage = changed;
+  clearTimeout(reloadTimer);
+  reloadTimer = setTimeout(() => {           // petit délai : le fichier finit d'être écrit
+    $("pv-ph").style.display = "none";
+    $("pv-frame").src = `/out/site/${encodeURI(currentPage)}?v=${Date.now()}`;
+    $("pv-open").href = `/out/site/${encodeURI(currentPage)}`;
+    const f = $("pv-flash"); f.classList.add("show"); setTimeout(() => f.classList.remove("show"), 1200);
+  }, 1200);
+}
+$("pv-page").addEventListener("change", (e) => { currentPage = e.target.value; reloadPreview(); });
+$("pv-reload").addEventListener("click", () => reloadPreview());
+$("pv-device").addEventListener("click", (e) => {
+  const b = e.target.closest("button"); if (!b) return;
+  for (const x of $("pv-device").children) x.classList.toggle("on", x === b);
+  $("pv-device-box").style.width = b.dataset.w;
+});
+
+// ======================================================================
+//  Rendus
+// ======================================================================
+function renderAgents() {
+  const html = Object.entries(ROLES).map(([r, info]) => {
+    const st = S.roles[r];
+    const mine = Object.entries(S.agents).filter(([, a]) => a.role === r);
+    const sum = mine.reduce((s, [, a]) => ({ in: s.in + (a.in || 0), cached: s.cached + (a.cached || 0), out: s.out + (a.out || 0),
+      turns: s.turns + (a.turns || 0), tools: s.tools + (a.tools || 0), cost: s.cost + agentCost(a),
+      dur: s.dur + ((a.end ?? (a.status === "working" ? now() : a.start)) - a.start) }), { in: 0, cached: 0, out: 0, turns: 0, tools: 0, cost: 0, dur: 0 });
+    const stateTxt = { idle: "En attente", working: "Au travail", done: "Terminé", error: "Erreur" }[st.status];
+    let extra = "";
+    if (r === "scanner" && S.toDescribe) {
+      const pct = Math.round(100 * S.described / S.toDescribe);
+      extra = `<div><div class="muted" style="font-size:12px;margin-bottom:4px">Photos décrites par ${S.toDescribe} sous-agents : ${S.described}/${S.toDescribe}</div><div class="progress"><i style="width:${pct}%"></i></div></div>`;
+    }
+    if (r === "builder" && st.files.length) extra = `<div class="files">${st.files.map((f) => `<span class="chip">${esc(f)}</span>`).join("")}</div>`;
+    if (r === "verifier") {
+      const done = S.rounds.filter((x) => x && x.issues).length;
+      extra = `<div><div class="muted" style="font-size:12px;margin-bottom:4px">Tours : ${done}/${S.maxRounds}</div><div class="progress"><i style="width:${100 * done / S.maxRounds}%"></i></div></div>`;
+    }
+    return `<article class="card agent ${st.status}" style="--c:${info.color}">
+      <div class="agent-head"><div class="avatar"><svg><use href="#${info.icon}"/></svg></div>
+        <div><h3>${info.name}</h3><p>${info.desc}</p></div>
+        <span class="chip state ${st.status}">${st.status === "working" ? '<span class="dot live" style="background:var(--c)"></span>' : ""}${stateTxt}</span></div>
+      <div class="now">${st.status === "working" ? '<span class="cursor"></span>' : ""}<span>${esc(st.current || "—")}</span></div>
+      <div class="metrics">
+        <div class="metric"><span>Tours</span><b>${fmt(sum.turns)}</b></div>
+        <div class="metric"><span>Outils</span><b>${fmt(sum.tools)}</b></div>
+        <div class="metric"><span>Lus</span><b>${short(sum.in)}</b></div>
+        <div class="metric"><span>Cache</span><b>${sum.in ? Math.round(100 * sum.cached / sum.in) : 0} %</b></div>
+        <div class="metric"><span>Écrits</span><b>${short(sum.out)}</b></div>
+        <div class="metric"><span>Coût</span><b>${money(sum.cost)}</b></div>
+        <div class="metric"><span>Durée</span><b>${mmss(sum.dur)}</b></div>
+        <div class="metric"><span>Agents</span><b>${mine.length}</b></div>
+      </div>
+      <div class="agent-foot">${extra}${st.thought ? `<div class="thought">${esc(st.thought)}</div>` : ""}</div>
+    </article>`;
+  }).join("");
+  $("agents").innerHTML = html;
+}
+
+function renderKpis() {
+  const all = Object.values(S.agents);
+  const tin = all.reduce((s, a) => s + (a.in || 0), 0), tc = all.reduce((s, a) => s + (a.cached || 0), 0);
+  const tout = all.reduce((s, a) => s + (a.out || 0), 0), cost = all.reduce((s, a) => s + agentCost(a), 0);
+  $("k-cost").textContent = money(cost);
+  $("k-in").textContent = short(tin); $("k-in-h").textContent = `${tin ? Math.round(100 * tc / tin) : 0} % servis par le cache`;
+  $("k-out").textContent = short(tout);
+  $("k-agents").textContent = all.length; $("k-agents-h").textContent = `${all.filter((a) => a.status === "working").length} en cours`;
+  $("k-tools").textContent = fmt(S.toolCount);
+  const last = [...S.rounds].reverse().find((r) => r && r.issues);
+  $("k-round").textContent = S.rounds.length ? `${S.rounds.length}/${S.maxRounds}` : "—";
+  $("k-issues").textContent = last ? last.serious : "—";
+  $("k-issues").style.color = last ? (last.serious ? "var(--danger)" : "var(--ok)") : "";
+  // En-tête
+  const txt = { waiting: "En attente", running: "En cours", done: "Terminé", error: "Erreur" }[S.status];
+  $("h-status-txt").textContent = txt;
+  $("h-dot").className = "dot " + ({ running: "live", done: "done", error: "err" }[S.status] || "");
+  if (S.start) $("h-timer").textContent = mmss(now() - S.start);
+}
+
+function renderGantt() {
+  if (!S.start) return;
+  const total = Math.max(10, now() - S.start);
+  const rows = [["crawler", "Crawler"], ["scanner", "Scanner"], ["builder", "Builder"], ["verifier", "Vérificateur"]];
+  const crawlEnd = S.crawlEndTs;
+  $("gantt").innerHTML = rows.map(([r, name]) => {
+    let segs = "";
+    if (r === "crawler" && S.crawlStartTs) {
+      const end = crawlEnd ?? now();
+      segs = `<div class="g-seg ${crawlEnd ? "" : "live"}" title="Crawler" style="left:${100 * (S.crawlStartTs - S.start) / total}%;width:${100 * (end - S.crawlStartTs) / total}%"></div>`;
+    } else {
+      for (const [n, a] of Object.entries(S.agents)) {
+        if (a.role !== r) continue;
+        const end = a.end ?? now();
+        const img = n.startsWith("image-");
+        segs += `<div class="g-seg ${a.end ? "" : "live"}" title="${esc(label(n))} · ${mmss(end - a.start)}" style="left:${100 * (a.start - S.start) / total}%;width:${100 * (end - a.start) / total}%;${img ? "top:7px;bottom:7px;opacity:.55" : ""}"></div>`;
+      }
+    }
+    return `<div class="g-row" style="--c:${colorOf(r)}"><div class="name"><i></i>${name}</div><div class="g-track">${segs}</div></div>`;
+  }).join("");
+  $("g-axis").innerHTML = [0, .25, .5, .75, 1].map((f) => `<span>${mmss(total * f)}</span>`).join("");
+}
+
+function addImage(file, data) {
+  if (!S.images[file]) { S.images[file] = { file }; S.imgOrder.push(file); }
+  Object.assign(S.images[file], data);
+  imgDirty = true;
+}
+let imgDirty = false;
+function renderImages() {
+  if (!imgDirty) return; imgDirty = false;
+  const list = S.imgOrder.map((f) => S.images[f]);
+  $("img-count").textContent = `${list.length} image${list.length > 1 ? "s" : ""} · ${list.filter((i) => i.dup).length} doublon(s) · ${S.described} décrite(s)`;
+  $("gallery").innerHTML = list.map((i) => {
+    let badge = "";
+    if (i.dup) badge = `<span class="tag warn">doublon</span>`;
+    else if (i.pending) badge = `<span class="tag scanner">analyse…</span>`;
+    else if (i.transcript) badge = `<span class="tag ok">texte transcrit</span>`;
+    else if (i.desc) badge = `<span class="tag ok">${esc(i.kind || "décrite")}</span>`;
+    else if (i.tiny) badge = `<span class="tag">trop petite</span>`;
+    return `<figure class="img ${i.dup ? "dup" : ""}" style="margin:0" title="${esc(i.transcript || i.desc || i.alt || i.file)}">
+      <div class="badge">${badge}</div>
+      <div class="ph ${i.pending ? "scan" : ""}" style="background-image:url('${esc(i.src)}')"></div>
+      <figcaption class="meta"><b>${esc(i.file)}</b>${i.width ? `<span class="muted">${i.width}×${i.height}</span>` : ""}
+        <p>${esc(i.dup ? "même photo que " + i.dup : i.desc || i.alt || (i.context ? "contexte : " + i.context : ""))}</p></figcaption></figure>`;
+  }).join("") || `<div class="empty">Les images apparaîtront pendant le crawl.</div>`;
+}
+
+function renderRounds() {
+  const rs = S.rounds.filter(Boolean);
+  if (!rs.length) return;
+  const lastDone = [...rs].reverse().find((r) => r.issues);
+  const latestDesc = new Set((lastDone?.issues || []).map((i) => i.description));
+  $("rounds").innerHTML = rs.map((r) => {
+    if (!r.issues) return `<div class="round"><div class="round-h"><span class="dot live" style="background:var(--verifier)"></span><b>Tour ${r.round}</b><span class="muted">vérification en cours…</span></div></div>`;
+    const count = (s) => r.issues.filter((i) => i.severity === s).length;
+    const older = r !== lastDone;
+    const items = r.issues.map((i) => {
+      const fixed = older && !latestDesc.has(i.description) && i.severity !== "minor";
+      return `<div class="issue ${fixed ? "fixed" : ""}"><span class="sev ${esc(i.severity)}">${esc({ blocking: "bloquant", major: "important", minor: "mineur" }[i.severity] || i.severity)}</span>
+        <div><div class="desc">${esc(i.description)}</div>${i.fix && !fixed ? `<div class="fix">→ ${esc(i.fix)}</div>` : ""}<div class="src">${esc(i.category || "")} · ${esc(i.source || "")}</div></div>
+        ${fixed ? `<span class="check">✓ corrigé</span>` : "<span></span>"}</div>`;
+    }).join("");
+    return `<div class="round"><div class="round-h"><b>Tour ${r.round}</b>${r.serious ? "" : '<span class="check">✓ conforme</span>'}
+        <div class="right">${count("blocking") ? `<span class="sev blocking">${count("blocking")} bloquant(s)</span>` : ""}${count("major") ? `<span class="sev major">${count("major")} important(s)</span>` : ""}${count("minor") ? `<span class="sev minor">${count("minor")} mineur(s)</span>` : ""}</div></div>
+      ${items || '<div class="empty" style="padding:14px">Aucun problème 🎉</div>'}
+      ${r.fixing ? `<div class="summary-box" style="color:var(--builder)">↻ envoyé au Builder pour correction</div>` : ""}
+      ${r.summary ? `<div class="summary-box">${esc(r.summary)}</div>` : ""}</div>`;
+  }).join("");
+}
+
+function renderData() {
+  const c = S.content; if (!c) return;
+  const b = c.business || {}, ct = c.contact || {}, ad = ct.address || {};
+  const days = ["lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi", "dimanche"];
+  const hours = days.map((d) => {
+    const h = (c.hours || []).find((x) => x.day === d);
+    const v = !h ? "—" : h.closed ? '<span class="muted">Fermé</span>' : h.slots.map((s) => `${esc(s.open)} – ${esc(s.close)}`).join(" · ");
+    return `<tr><td>${d}</td><td>${v}</td></tr>`;
+  }).join("");
+  $("data").innerHTML = `<dl class="kv">
+      <dt>Commerce</dt><dd><b>${esc(b.name || "—")}</b>${b.activity ? ` · ${esc(b.activity)}` : ""}</dd>
+      ${b.tagline ? `<dt>Slogan</dt><dd>${esc(b.tagline)}</dd>` : ""}
+      <dt>Téléphone</dt><dd>${esc((ct.phones || []).join(", ") || "—")}</dd>
+      <dt>E-mail</dt><dd>${esc((ct.emails || []).join(", ") || "—")}</dd>
+      <dt>Adresse</dt><dd>${esc(ad.full || [ad.street, ad.postal_code, ad.city].filter(Boolean).join(", ") || "—")}</dd>
+      ${b.vat_number ? `<dt>TVA</dt><dd>${esc(b.vat_number)}</dd>` : ""}
+      <dt>Contenu</dt><dd>${c.pages} page(s) · ${c.images_kept} images retenues sur ${c.images_total} · ${c.services} service(s)${c.menu_items ? ` · <b>${c.menu_items} article(s) de carte</b>` : ""}</dd>
+    </dl>
+    <h3 style="font-size:13px;margin:16px 0 6px">Horaires</h3>
+    <table class="hours"><tbody>${hours}</tbody></table>`;
+}
+
+function renderCosts() {
+  const groups = {};
+  for (const [n, a] of Object.entries(S.agents)) {
+    const key = n.startsWith("image-") ? "Descripteurs d'images" : label(n);
+    const g = groups[key] || (groups[key] = { role: a.role, in: 0, cached: 0, out: 0, cost: 0, dur: 0, n: 0 });
+    g.in += a.in || 0; g.cached += a.cached || 0; g.out += a.out || 0; g.cost += agentCost(a); g.n++;
+    g.dur = Math.max(g.dur, 0) + ((a.end ?? now()) - a.start);
+  }
+  const max = Math.max(1, ...Object.values(groups).map((g) => g.in + g.out));
+  const rows = Object.entries(groups).map(([k, g]) => {
+    const w = (x) => (100 * x / max).toFixed(2) + "%";
+    return `<tr><td><span style="color:${colorOf(g.role)};font-weight:600">●</span> ${esc(k)}${g.n > 1 ? ` <span class="muted">×${g.n}</span>` : ""}</td>
+      <td><div class="bar" title="${fmt(g.cached)} en cache · ${fmt(g.in - g.cached)} lus · ${fmt(g.out)} écrits">
+        <i style="width:${w(g.cached)};background:color-mix(in srgb, var(--info) 45%, transparent)"></i><i style="width:${w(g.in - g.cached)};background:var(--info)"></i><i style="width:${w(g.out)};background:var(--builder)"></i></div>
+        <div class="muted" style="font-size:11px;margin-top:3px">${short(g.in)} lus · ${short(g.out)} écrits</div></td>
+      <td class="r mono">${mmss(g.dur)}</td><td class="r"><b>${money(g.cost)}</b></td></tr>`;
+  }).join("");
+  $("costs").querySelector("tbody").innerHTML = rows || `<tr><td colspan="4" class="empty">Aucun agent pour l'instant.</td></tr>`;
+}
+
+// Regroupe les rendus (au plus ~6 par seconde) pour rester fluide.
+let renderQueued = false;
+function scheduleRender() {
+  if (renderQueued) return; renderQueued = true;
+  requestAnimationFrame(() => {
+    renderQueued = false;
+    renderKpis(); renderAgents(); renderImages(); renderCosts(); renderGantt();
+    if (pendingScroll) { const f = $("feed"); f.scrollTop = f.scrollHeight; pendingScroll = false; }
+  });
+}
+setInterval(() => { if (S.status === "running") scheduleRender(); }, 1000);   // chronomètres
+
+// Début / fin du crawl pour la chronologie
+const _handle = handle;
+handle = function (ev) {
+  if (ev.type === "step" && ev.step === "crawl") {
+    if (ev.status === "running") S.crawlStartTs = ev.ts;
+    if (ev.status === "done") S.crawlEndTs = ev.ts;
+  }
+  _handle(ev);
+};
+
+// ======================================================================
+//  Thème clair / sombre
+// ======================================================================
+$("theme-toggle").addEventListener("click", () => {
+  const next = document.documentElement.getAttribute("data-theme") === "dark" ? "light" : "dark";
+  document.documentElement.setAttribute("data-theme", next);
+  localStorage.setItem("recode-theme", next);
+});
+
+// ======================================================================
+//  Connexion au flux d'événements (Server-Sent Events)
+// ======================================================================
+renderAgents();
+const source = new EventSource("/events");
+source.onmessage = (m) => { try { handle(JSON.parse(m.data)); } catch (e) { console.error(e, m.data); } };
+source.onerror = () => {
+  if (S.status === "running") { $("h-status-txt").textContent = "Connexion perdue…"; $("h-dot").className = "dot err"; }
+};
+</script>
+</body>
+</html>

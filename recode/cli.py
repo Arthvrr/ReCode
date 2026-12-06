@@ -1,0 +1,140 @@
+"""Point d'entrée en ligne de commande : `recode <url>`.
+
+Exemples :
+    recode https://www.linspiration.be
+    recode https://www.linspiration.be --start-at build      # rejoue à partir du Builder
+    recode https://www.linspiration.be --push                # + repo GitHub privé
+"""
+
+from __future__ import annotations
+
+import argparse
+import asyncio
+import os
+import re
+import sys
+from pathlib import Path
+from urllib.parse import urlparse
+
+from .config import DEFAULT_MODELS, DEFAULT_PROVIDER, Settings
+from .orchestrator import STEPS, run_pipeline
+
+
+def _load_dotenv(path: Path = Path(".env")) -> None:
+    """Lit un fichier .env minimal (CLE=valeur) sans dépendance externe."""
+    if path.exists():
+        for line in path.read_text().splitlines():
+            if "=" in line and not line.lstrip().startswith("#"):
+                k, v = line.split("=", 1)
+                v = v.split(" #")[0].strip().strip('"').strip("'")   # retire un commentaire en fin de ligne
+                if v and not v.endswith("..."):                         # ignore les valeurs d'exemple
+                    os.environ.setdefault(k.strip(), v)
+
+
+def site_slug(url: str) -> str:
+    host = urlparse(url if "://" in url else "https://" + url).netloc.lower().removeprefix("www.")
+    return re.sub(r"[^a-z0-9]+", "-", host).strip("-")
+
+
+def main(argv: list[str] | None = None) -> int:
+    p = argparse.ArgumentParser(prog="recode", description="Refait automatiquement le site d'un petit commerce.")
+    p.add_argument("url", help="URL de l'ancien site, ex. https://www.linspiration.be")
+    p.add_argument("--out", type=Path, default=Path("output"), help="dossier de sortie (défaut : ./output)")
+    p.add_argument("--provider", choices=sorted(DEFAULT_MODELS), default=DEFAULT_PROVIDER,
+                   help=f"fournisseur d'IA des agents (défaut : {DEFAULT_PROVIDER})")
+    p.add_argument("--model", default=None,
+                   help="modèle (défaut : " + ", ".join(f"{k} → {v}" for k, v in DEFAULT_MODELS.items()) + ")")
+    p.add_argument("--max-pages", type=int, default=40)
+    p.add_argument("--max-rounds", type=int, default=3, help="tours max vérification -> correction")
+    p.add_argument("--max-budget", type=float, default=None, help="plafond en $ par agent")
+    p.add_argument("--start-at", choices=STEPS, default="crawl",
+                   help="reprendre à une étape (réutilise les fichiers déjà produits)")
+    p.add_argument("--push", action="store_true", help="pousser le site dans un repo GitHub privé (via gh)")
+    p.add_argument("--live", action="store_true", help="ouvrir le tableau de bord des agents dans le navigateur")
+    p.add_argument("--show", action="store_true",
+                   help="revoir le dernier lancement de ce site dans le tableau de bord (sans rien relancer)")
+    p.add_argument("--port", type=int, default=8765, help="port du tableau de bord (défaut : 8765)")
+    args = p.parse_args(argv)
+
+    _load_dotenv()
+    url = args.url if "://" in args.url else "https://" + args.url
+    slug = site_slug(url)
+    key = {"claude": "ANTHROPIC_API_KEY", "gemini": "GEMINI_API_KEY"}[args.provider]
+    if not args.show and not os.environ.get(key) and not (args.provider == "gemini" and os.environ.get("GOOGLE_API_KEY")):
+        print(f"⚠ {key} n'est pas défini (fichier .env ou export). Les agents risquent d'échouer.",
+              file=sys.stderr)
+    settings = Settings(url=url, out_dir=(args.out / slug).resolve(), provider=args.provider,
+                        model=args.model or DEFAULT_MODELS[args.provider],
+                        max_pages=args.max_pages, max_rounds=args.max_rounds,
+                        max_budget_usd=args.max_budget)
+
+    if args.show:
+        return _show(settings, args.port)
+
+    dashboard = None
+    if args.live:
+        from .live.events import start_bus
+        from .live.server import serve
+        settings.out_dir.mkdir(parents=True, exist_ok=True)
+        dashboard = serve(start_bus(settings.out_dir), settings.out_dir, port=args.port)
+        print(f"Tableau de bord : {dashboard}")
+
+    print(f"ReCode → {url}\nIA : {settings.provider} ({settings.model})\nDossier de travail : {settings.out_dir}")
+    try:
+        summary = asyncio.run(run_pipeline(settings, start_at=args.start_at))
+    except KeyboardInterrupt:
+        print("\nInterrompu.")
+        return 130
+    except Exception as e:  # message clair plutôt qu'une trace illisible
+        print(f"\n✗ Erreur : {e}", file=sys.stderr)
+        msg = str(e)
+        if any(k in msg for k in ("402", "RESOURCE_EXHAUSTED", "credit balance", "billing", "quota")):
+            print("  → Crédits ou quota de l'API épuisés. Le travail déjà fait est gardé dans "
+                  f"{settings.out_dir}.\n  → Après recharge (ou avec l'autre fournisseur), reprends où tu "
+                  "en étais, par exemple : --start-at verify", file=sys.stderr)
+        if dashboard:
+            _keep_alive(dashboard)
+        return 1
+
+    t = summary["tokens"]
+    cost = (f"coût ≈ ${summary['total_cost_usd']}, " if summary["total_cost_usd"] else "") + \
+        f"{t['input']:,} tokens lus ({t['cached']:,} en cache) / {t['output']:,} écrits"
+    print(f"\n✔ Terminé en {summary['duration_min']} min, {cost}")
+    print(f"  Site : {settings.site_dir}/index.html")
+    print(f"  Rapport : {settings.out_dir}/REPORT.md")
+
+    if args.push:
+        from .publish import push_private_repo
+        repo = push_private_repo(settings.site_dir, f"recode-{slug}", url)
+        print(f"  Repo GitHub privé : {repo}")
+    if dashboard:
+        _keep_alive(dashboard)
+    return 0
+
+
+def _keep_alive(url: str) -> None:
+    """Le tableau de bord reste consultable après la fin du lancement."""
+    import time
+    print(f"\nLe tableau de bord reste ouvert sur {url} (Ctrl+C pour quitter).")
+    try:
+        while True:
+            time.sleep(3600)
+    except KeyboardInterrupt:
+        print()
+
+
+def _show(settings: Settings, port: int) -> int:
+    from .live.events import load_bus
+    from .live.server import serve
+    if not (settings.out_dir / "events.jsonl").exists():
+        print(f"Aucun lancement enregistré dans {settings.out_dir} : lance d'abord recode avec --live.",
+              file=sys.stderr)
+        return 1
+    url = serve(load_bus(settings.out_dir), settings.out_dir, port=port)
+    print(f"Revoir le lancement : {url}")
+    _keep_alive(url)
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

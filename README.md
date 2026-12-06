@@ -1,0 +1,260 @@
+# ReCode
+
+ReCode refait automatiquement le site web d'un petit commerce à partir de son ancien site.
+On lui donne une URL, il produit un nouveau site moderne (HTML, CSS, JS, responsive) qui reprend
+fidèlement tout le contenu de l'ancien : textes, photos, logo, horaires, coordonnées, réseaux sociaux,
+mentions légales.
+
+```bash
+recode https://www.linspiration.be
+```
+
+Le travail est fait par **trois agents IA**, enchaînés par un **orchestrateur** en Python.
+Les agents peuvent tourner avec **Claude** (via le [Claude Agent SDK](https://code.claude.com/docs/en/agent-sdk/overview), par défaut)
+ou avec **Gemini** (via le SDK `google-genai`) : `--provider gemini`.
+
+---
+
+## Installation
+
+Il faut Python 3.10 ou plus récent.
+
+```bash
+cd ReCode
+python3 -m venv .venv
+source .venv/bin/activate
+pip install -e ".[dev]"
+```
+
+Ensuite, il faut la clé API du fournisseur choisi :
+
+- Claude : `ANTHROPIC_API_KEY` (à créer sur https://platform.claude.com, section *API keys*) ;
+- Gemini : `GEMINI_API_KEY` (à créer sur https://aistudio.google.com/apikey).
+
+```bash
+cp .env.example .env      # puis colle ta clé dans .env
+# ou : export GEMINI_API_KEY=...
+```
+
+Le fichier `.env` est ignoré par git : la clé ne part jamais sur GitHub.
+
+## Utilisation
+
+```bash
+recode https://www.linspiration.be                    # tout le pipeline, avec Claude
+recode https://www.linspiration.be --provider gemini  # avec Gemini (modèle gemini-3.8-flash par défaut)
+recode https://www.linspiration.be --start-at build   # rejoue à partir du Builder (garde le crawl et content.json)
+recode https://www.linspiration.be --start-at verify  # relance seulement la boucle de vérification
+recode https://www.linspiration.be --max-rounds 2 --max-budget 5   # moins de tours, plafond de 5 $ par agent
+recode https://www.linspiration.be --push             # + pousse le site dans un repo GitHub PRIVÉ (via gh)
+recode https://www.linspiration.be --live             # + tableau de bord en direct dans le navigateur
+recode https://www.linspiration.be --show             # revoit le tableau de bord d'un lancement passé
+```
+
+Avec `--live`, une page s'ouvre sur http://127.0.0.1:8765 : les 3 agents, ce qu'ils font en ce moment,
+le fil de leurs actions, le site qui se construit sous tes yeux, les photos, les tours de vérification,
+les coûts. Bouton clair / sombre en haut à droite. À la fin, la page reste ouverte jusqu'à Ctrl+C.
+
+Pour voir le résultat : ouvre `output/linspiration-be/site/index.html` dans ton navigateur
+(ou `python3 -m http.server -d output/linspiration-be/site 8000` puis http://localhost:8000).
+
+Tests (gratuits, sans IA) : `python -m pytest`
+
+---
+
+## Architecture
+
+```
+            ┌───────────── ORCHESTRATEUR (orchestrator.py, du Python normal) ─────────────┐
+            │                                                                             │
+  URL ──►  [1a. Crawler] ──► raw/ ──► [1b. Agent Scanner] ──► content.json ──► [2. Agent Builder] ──► site/
+           (code, pas d'IA)           (lit, comprend, classe)                    (écrit HTML/CSS/JS)     │
+                                                                                     ▲                  │
+                                                                         problèmes   │                  ▼
+                                                                                     └──── [3. Agent Vérificateur]
+                                                                                           (contrôles auto + IA,
+                                                                                            max 3 tours)
+```
+
+Les agents ne se parlent jamais directement : ils communiquent **par des fichiers**.
+Chaque étape lit des fichiers et en écrit d'autres. C'est simple à comprendre, on peut
+ouvrir chaque fichier intermédiaire pour voir ce qui s'est passé, et on peut rejouer une étape
+seule (`--start-at`).
+
+### Ce que produit un lancement
+
+```
+output/linspiration-be/
+├── raw/                  # 1a. Crawler : l'ancien site tel quel
+│   ├── pages/*.html      #     HTML brut de chaque page
+│   ├── pages/*.txt       #     texte visible de chaque page
+│   ├── images/           #     toutes les images (logo, photos, fonds CSS, favicon)
+│   └── crawl.json        #     inventaire : pages, images, liens tel:/mailto:, réseaux sociaux, JSON-LD
+├── content.json          # 1b. Scanner : toutes les infos du commerce, structurées
+├── content.md            #     la même chose en Markdown (comme ton contenu_pour_ia.md)
+├── site/                 # 2.  Builder : LE NOUVEAU SITE
+│   ├── index.html, ...
+│   ├── styles.css, script.js
+│   └── assets/img/
+├── reports/round-N.json  # 3.  Vérificateur : problèmes trouvés à chaque tour
+├── logs/*.jsonl          #     journal de chaque agent (chaque outil utilisé)
+├── REPORT.md             #     résumé final lisible
+└── summary.json          #     coûts, durée, problèmes restants
+```
+
+### Les fichiers du code
+
+| Fichier | Rôle | IA ? |
+|---|---|---|
+| `recode/cli.py` | La commande `recode <url>` : lit les options, lance l'orchestrateur | non |
+| `recode/orchestrator.py` | Enchaîne les étapes et pilote la boucle vérification → correction | non |
+| `recode/crawler.py` | Parcourt le site, télécharge pages et images | non |
+| `recode/agents/base.py` | Brique commune : `run_agent()` choisit le fournisseur d'IA | — |
+| `recode/agents/claude_backend.py` | Moteur Claude : le Claude Agent SDK fournit boucle et outils | — |
+| `recode/agents/gemini_backend.py` | Moteur Gemini : boucle et outils écrits à la main | — |
+| `recode/agents/scanner.py` | Agent 1 : transforme `raw/` en `content.json` | oui |
+| `recode/agents/builder.py` | Agent 2 : écrit le site à partir de `content.json`, et le corrige | oui |
+| `recode/agents/verifier.py` | Agent 3 : compare ancien site / nouveau site, liste les problèmes | oui |
+| `recode/images.py` | Doublons et miniatures des photos (Python), puis un petit agent par photo pour la décrire | en partie |
+| `recode/checks.py` | Contrôles automatiques : ancrage de content.json dans l'ancien site, coordonnées, horaires... | non |
+| `recode/live/events.py` | Le « bus d'événements » : chaque étape publie ce qu'elle fait (et l'écrit dans `events.jsonl`) | non |
+| `recode/live/server.py` | Petit serveur web local (sans dépendance) : sert la page et pousse les événements en direct (SSE) | non |
+| `recode/live/dashboard.html` | La page du tableau de bord (HTML + CSS + JS, un seul fichier) | non |
+| `recode/publish.py` | Option `--push` : crée un repo GitHub privé avec le site | non |
+
+---
+
+## Les idées importantes (celles à expliquer en entretien)
+
+### 1. Ne mettre de l'IA que là où il faut du jugement
+
+Télécharger un site est mécanique : du code classique le fait mieux (rapide, gratuit, toujours
+pareil). L'IA intervient pour ce qui demande de **comprendre** : quelle photo est un doublon,
+quel texte est une info du commerce et lequel est un menu, comment présenter tout ça joliment,
+est-ce qu'une phrase du nouveau site est inventée.
+
+### 2. Qu'est-ce qu'un agent, concrètement ?
+
+Un agent, c'est le modèle placé dans une boucle : il lit sa consigne, choisit un outil (lire un
+fichier, écrire un fichier, chercher un mot), voit le résultat, et recommence jusqu'à avoir fini.
+Le Claude Agent SDK fournit cette boucle et les outils ; on définit pour chaque agent :
+
+- **son rôle** : le *system prompt* (voir `SYSTEM_PROMPT` dans chaque fichier d'agent) ;
+- **ses outils**, selon le principe du moindre privilège :
+  - Scanner et Vérificateur : `Read`, `Glob`, `Grep` (lecture seule) ;
+  - Builder : en plus `Write` et `Edit`, mais seulement dans `site/` ;
+- **le format de sa réponse** quand du code doit la relire.
+
+### 2 bis. Deux moteurs, une seule interface
+
+Les trois agents appellent `run_agent(...)` sans savoir quel modèle tourne derrière.
+
+- **Claude** (`claude_backend.py`) : le Claude Agent SDK fournit tout, la boucle *et* les outils
+  (`Read`, `Write`, `Edit`, `Glob`, `Grep`). Peu de code, beaucoup de choses gérées pour toi.
+- **Gemini** (`gemini_backend.py`) : l'API Gemini ne fait qu'une chose, répondre à un message,
+  éventuellement en demandant un outil. La boucle (`while` : appeler le modèle → exécuter les outils
+  demandés → renvoyer les résultats) et les outils eux-mêmes sont écrits à la main, avec les mêmes
+  noms que chez Claude pour que les prompts marchent tels quels. **C'est le fichier à lire pour
+  comprendre ce qu'est un agent sous le capot.**
+
+C'est aussi une bonne question d'entretien : *framework d'agent* (beaucoup offert, moins de contrôle)
+contre *boucle maison* (plus de code, contrôle total).
+
+### 3. Les sorties structurées
+
+Le Scanner et le Vérificateur ne répondent pas en texte libre : ils doivent rendre un JSON
+conforme à un schéma (`CONTENT_SCHEMA`, `ISSUES_SCHEMA`). Le SDK refuse une réponse qui ne
+respecte pas le schéma. Le code Python peut donc s'y fier sans deviner (par exemple compter les
+problèmes « bloquants » pour décider de relancer le Builder).
+
+### 4. Un garde-fou par hook
+
+Dans `agents/base.py`, un *hook* `PreToolUse` est appelé avant chaque écriture de fichier.
+S'il vise un fichier hors de `site/`, il refuse. Même si l'agent se trompe, il ne peut pas
+abîmer les données d'entrée (`raw/`, `content.json`).
+
+### 5. La boucle d'auto-correction (le côté vraiment « agentique »)
+
+```
+tour 1 : Vérificateur → 5 problèmes → Builder corrige
+tour 2 : Vérificateur → 1 problème  → Builder corrige
+tour 3 : Vérificateur → 0 problème  → fin
+```
+
+L'orchestrateur s'arrête dès qu'il ne reste aucun problème *bloquant* ou *important*, ou après
+3 tours (pour ne pas boucler ni dépenser sans fin). Les problèmes restants sont dans `REPORT.md`.
+
+### 6. Vérifier en deux couches
+
+- **Contrôles automatiques** (`checks.py`) : chaque téléphone, e-mail, morceau d'adresse et
+  horaire est-il présent ? Y a-t-il un numéro ou un e-mail qui n'existe pas sur l'ancien site
+  (invention) ? Les images référencées existent-elles ? Ces contrôles sont gratuits et infaillibles.
+- **Agent Vérificateur** : relit tout avec jugement (textes oubliés, légendes inversées,
+  affirmations inventées du genre « 20 ans d'expérience »).
+
+Il compare avec **l'ancien site** (`raw/`) et pas seulement avec `content.json` : si le Scanner
+a oublié quelque chose, le Vérificateur peut encore le rattraper.
+
+### 6 bis. L'ancrage : chaque texte doit exister sur l'ancien site
+
+Leçon du premier lancement : le Scanner avait « résumé » les légendes des photos en une
+description du commerce qui n'existait pas, et toute la chaîne l'a crue (une erreur en amont se
+propage). Désormais le Scanner doit fournir une **citation exacte** (`source_quote`) pour chaque
+service ou fait, et Python retire de `content.json` tout texte introuvable mot pour mot sur
+l'ancien site (`ground_content()` dans `checks.py`). Ce qui a été retiré est listé dans `REPORT.md`.
+
+Le Builder peut **enrichir** le site (carte, boutons d'appel, statut ouvert/fermé, mise en page,
+titres neutres), mais jamais ajouter un **fait** sur le commerce.
+
+### 6 ter. Économiser les tokens sans perdre en qualité
+
+Un agent renvoie toute sa conversation au modèle à chaque tour : ce qui entre tôt dans
+l'historique est payé à chaque tour suivant. D'où :
+- les photos sont décrites **une par une** par de petits agents de 2 tours (miniatures 800 px),
+  et le Scanner ne reçoit que les descriptions ;
+- les données utiles (textes des pages, `content.json`, résumé du nouveau site) sont **mises
+  directement dans la consigne**, au lieu d'être cherchées outil par outil ;
+- avec Gemini, les **lectures périmées** d'un fichier (relu ou modifié depuis) sont effacées de
+  l'historique ;
+- le coût et la part servie par le **cache** (10 fois moins chère) sont affichés pour chaque agent.
+
+### 7. Séparer les agents évite les biais
+
+Le Builder ne voit jamais l'ancien site, seulement `content.json`. Il ne peut pas recopier la
+vieille mise en page, et tout ce qu'il affiche passe par des données vérifiables.
+Le Vérificateur n'a pas écrit le site : il n'a pas de raison de « se défendre ».
+
+### 8. Rendre les agents observables
+
+Un agent qui tourne 10 minutes sans rien montrer, c'est une boîte noire. Chaque module appelle
+`emit("tool_call", agent=..., tool="Write", target="site/index.html")` : un simple événement.
+Le bus les garde en mémoire, les écrit dans `events.jsonl` et les pousse au navigateur par
+**Server-Sent Events** (une connexion HTTP qui reste ouverte, le serveur y écrit une ligne par événement).
+Le code des agents ne sait rien de la page : on pourrait brancher demain un autre affichage
+(Slack, logs, monitoring) sur les mêmes événements. C'est ce qu'on appelle l'**observabilité** ;
+en production on utilise des outils comme LangSmith, Langfuse ou OpenTelemetry pour la même chose.
+
+---
+
+## Coûts et durée
+
+Avec Claude, chaque agent affiche son coût en dollars, et `summary.json` fait le total.
+Avec Gemini, ReCode affiche le nombre de tokens (le prix dépend de ton offre Google ; voir ton tableau de bord AI Studio).
+Pour un petit site de 2 à 5 pages, compte quelques dollars et une dizaine de minutes
+(le Builder est l'étape la plus longue). `--max-budget` plafonne la dépense de chaque agent,
+et `--model` permet d'essayer un autre modèle (par ex. `--model claude-sonnet-5-5`, ou `--provider gemini --model gemini-4-argon`).
+`--max-budget` ne fonctionne qu'avec Claude.
+
+## Limites connues de la V1
+
+- Seul le site lui-même est parcouru. Les photos de la page Facebook (comme celles de ton
+  `fb_images/` pour L'Inspiration) ne sont pas récupérées.
+- Les sites construits entièrement en JavaScript (Wix récents, etc.) peuvent sortir presque vides
+  du crawler : il faudrait un vrai navigateur (Playwright).
+- Si un agent échoue (clé API invalide, budget dépassé...), le pipeline s'arrête avec un message ;
+  on peut reprendre avec `--start-at`.
+
+## Prochaines étapes
+
+- **V2 : exécution dans le cloud** avec GitHub Actions (`recode --cloud <url>`), Mac fermé.
+- Mise en ligne via GitHub Pages, seulement après accord du commerçant.
