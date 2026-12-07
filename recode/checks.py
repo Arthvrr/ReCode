@@ -269,8 +269,15 @@ def ground_content(content: dict, raw_dir: Path) -> list[str]:
             kept = []
             for it in sec.get("items", []):
                 if not is_grounded(it.get("name", ""), corpus, min_words=1):
-                    removed.append(f"carte « {m.get('title')} » : {it.get('name')} (introuvable)")
-                    continue
+                    # Souvent, l'IA complète le nom : « Chaudfontaine (Eau plate/gazeuse) ».
+                    # Si le nom principal (sans parenthèses) existe, on garde l'article, sans l'ajout.
+                    core = re.sub(r"\s*\([^)]*\)", "", it.get("name", "")).strip()
+                    if core and core != it.get("name") and is_grounded(core, corpus, min_words=1):
+                        removed.append(f"carte « {m.get('title')} » : précision retirée de « {it['name']} »")
+                        it["name"] = core
+                    else:
+                        removed.append(f"carte « {m.get('title')} » : {it.get('name')} (introuvable)")
+                        continue
                 for key in ("description", "price", "size"):
                     if it.get(key) and not is_grounded(it[key], corpus, min_words=1):
                         removed.append(f"carte « {m.get('title')} » : {key} de {it['name']} : {it.pop(key)}")

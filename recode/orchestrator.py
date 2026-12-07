@@ -79,6 +79,23 @@ async def _pipeline(settings: Settings, first: int, runs: list[AgentRun], t0: fl
         content = scanner.load_content(settings.content_json)
         emit("step", step="scan", status="skipped")
 
+    # 1c. Avis Google (option --reviews) : API officielle, pas d'IA
+    if settings.reviews and first <= STEPS.index("build"):
+        from .agents.scanner import render_markdown
+        from .reviews import ReviewsError, fetch_reviews
+        try:
+            data = fetch_reviews(content, settings.raw_dir)
+            content["google_reviews"] = data
+            settings.content_json.write_text(json.dumps(content, ensure_ascii=False, indent=2), encoding="utf-8")
+            settings.content_md.write_text(render_markdown(content), encoding="utf-8")
+            log(f"  ★ Avis Google : {data['rating']}/5 ({data['count']} avis), "
+                f"{len(data['reviews'])} avis 4-5 étoiles retenus")
+            emit("reviews", rating=data["rating"], count=data["count"], shown=len(data["reviews"]),
+                 reviews=data["reviews"], maps_url=data["maps_url"])
+        except (ReviewsError, OSError, ValueError) as e:
+            log(f"  ! Avis Google non ajoutés : {e}")
+            emit("reviews", error=str(e))
+
     # 2. Agent Builder
     if first <= STEPS.index("build"):
         log("\n[3/4] Agent Builder : création du nouveau site")

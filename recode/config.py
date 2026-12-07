@@ -35,6 +35,8 @@ class Settings:
     max_images: int = 150          # garde-fou du crawler
     max_rounds: int = 3            # tours max de la boucle vérification -> correction
     max_budget_usd: float | None = None  # plafond de dépense par agent (optionnel)
+    reviews: bool = False                # ajouter les avis Google (API Places, clé GOOGLE_PLACES_API_KEY)
+    design: str | None = None            # direction artistique forcée (sinon choisie selon le domaine)
 
     # Chemins dérivés : un seul endroit pour savoir « où est quoi ».
     @property

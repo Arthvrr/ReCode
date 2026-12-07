@@ -1,3 +1,3 @@
-4ème agent qui permet de scanner les avis google ou facebook et les ajouter au site
-faire en sorte que les sites ne se ressemblent pas et ne fassent pas "IA slop"
-écrire l'email automatique + l'envoyer avec mon email perso
+écrire l'email automatique + l'envoyer avec mon email perso automatiquement
+zone de prompt dans la web app pour ajouter des ajustements à l'agent
+utiliser API de google maps pour les avis

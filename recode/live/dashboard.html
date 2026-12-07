@@ -4,6 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>ReCode · Agents en direct</title>
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%2064%2064%22%20role%3D%22img%22%20aria-label%3D%22ReCode%22%3E%3Cstyle%3E.i%7Bfill%3A%230f172a%3Bstroke%3A%230f172a%7D.s%7Bfill%3A%23fff%7D%40media%20%28prefers-color-scheme%3Adark%29%7B.i%7Bfill%3A%23e6e9f0%3Bstroke%3A%23e6e9f0%7D.s%7Bfill%3A%230a0c10%7D%7D%3C/style%3E%3Cpath%20d%3D%22M32.0%209.0L51.9%2043.5L12.1%2043.5Z%22%20class%3D%22i%22%20fill%3D%22none%22%20style%3D%22fill%3Anone%22%20stroke%3D%22%230f172a%22%20stroke-opacity%3D%22.3%22%20stroke-width%3D%222.5%22%20stroke-linejoin%3D%22round%22/%3E%3Cline%20x1%3D%2232%22%20y1%3D%2232%22%20x2%3D%2232.0%22%20y2%3D%229.0%22%20class%3D%22i%22%20stroke%3D%22%230f172a%22%20stroke-width%3D%223%22%20stroke-linecap%3D%22round%22/%3E%3Cline%20x1%3D%2232%22%20y1%3D%2232%22%20x2%3D%2251.9%22%20y2%3D%2243.5%22%20class%3D%22i%22%20stroke%3D%22%230f172a%22%20stroke-width%3D%223%22%20stroke-linecap%3D%22round%22/%3E%3Cline%20x1%3D%2232%22%20y1%3D%2232%22%20x2%3D%2212.1%22%20y2%3D%2243.5%22%20class%3D%22i%22%20stroke%3D%22%230f172a%22%20stroke-width%3D%223%22%20stroke-linecap%3D%22round%22/%3E%3Ccircle%20cx%3D%2232.0%22%20cy%3D%229.0%22%20r%3D%227%22%20fill%3D%22%236366f1%22/%3E%3Ccircle%20cx%3D%2251.9%22%20cy%3D%2243.5%22%20r%3D%227%22%20fill%3D%22%23f59e0b%22/%3E%3Ccircle%20cx%3D%2212.1%22%20cy%3D%2243.5%22%20r%3D%227%22%20fill%3D%22%2310b981%22/%3E%3Ccircle%20cx%3D%2232%22%20cy%3D%2232%22%20r%3D%2210%22%20class%3D%22i%22%20fill%3D%22%230f172a%22/%3E%3Cpath%20class%3D%22s%22%20d%3D%22M32%2025.5Q32%2032%2038.5%2032Q32%2032%2032%2038.5Q32%2032%2025.5%2032Q32%2032%2032%2025.5Z%22%20fill%3D%22%23fff%22/%3E%3C/svg%3E">
 <script>
   // Thème appliqué avant l'affichage pour éviter un flash blanc.
   (function () {
@@ -47,10 +48,8 @@
     backdrop-filter: blur(10px); border-bottom: 1px solid var(--border);
   }
   .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 16px; letter-spacing: -.01em; }
-  .brand-mark {
-    width: 30px; height: 30px; border-radius: 9px; display: grid; place-items: center; color: #fff;
-    background: linear-gradient(135deg, var(--scanner), var(--verifier));
-  }
+  .brand-mark { width: 30px; height: 30px; display: grid; place-items: center; color: var(--text); }
+  .brand-mark svg { width: 30px; height: 30px; display: block; }
   .brand small { font-weight: 500; color: var(--muted); }
   .target { display: flex; align-items: center; gap: 10px; min-width: 0; flex: 1; }
   .target .url {
@@ -266,6 +265,26 @@
   .btn { display: inline-flex; align-items: center; gap: 6px; padding: 6px 11px; border-radius: 9px; border: 1px solid var(--border);
          background: var(--surface); color: var(--text); text-decoration: none; font-size: 12.5px; font-weight: 500; }
   .btn:hover { background: var(--surface-2); }
+  /* Rapport */
+  #report { display: none; margin-top: 16px; } #report.show { display: block; }
+  .report-body { padding: 8px 22px 18px; font-size: 13.5px; line-height: 1.6; max-height: 640px; overflow: auto; }
+  .report-body h3 { font-size: 17px; margin: 14px 0 6px; } .report-body h4 { font-size: 14px; margin: 16px 0 6px; }
+  .report-body ul { margin: 4px 0; padding-left: 20px; } .report-body li { margin: 3px 0; }
+  .report-body code { font-size: 12px; background: var(--surface-2); padding: 1px 5px; border-radius: 5px; }
+  /* E-mail au commerçant */
+  #mail { display: none; } #mail.show { display: block; }
+  .mail-body { padding: 16px; display: grid; gap: 10px; }
+  .mail-row { display: grid; grid-template-columns: 70px 1fr; gap: 10px; align-items: center; font-size: 13px; }
+  .mail-row label { color: var(--muted); }
+  .mail-in { width: 100%; box-sizing: border-box; padding: 8px 10px; border-radius: 9px; border: 1px solid var(--border);
+             background: var(--surface-2); color: var(--text); font: inherit; font-size: 13.5px; }
+  textarea.mail-in { min-height: 380px; line-height: 1.55; resize: vertical; }
+  .mail-actions { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  .btn.primary { background: var(--info); border-color: var(--info); color: #fff; }
+  .btn.danger { background: var(--danger); border-color: var(--danger); color: #fff; }
+  .btn[disabled] { opacity: .5; cursor: not-allowed; }
+  .mail-status { font-size: 12.5px; color: var(--muted); }
+  .mail-status.ok { color: var(--ok); } .mail-status.err { color: var(--danger); }
   .btn svg { width: 14px; height: 14px; }
   .banner { padding: 12px 16px; border-radius: 12px; font-size: 13.5px; display: none; }
   .banner.show { display: block; }
@@ -309,7 +328,7 @@
 
 <header class="top">
   <div class="brand">
-    <div class="brand-mark"><svg width="17" height="17"><use href="#i-loop"/></svg></div>
+    <div class="brand-mark"><svg viewBox="0 0 64 64" aria-hidden="true"><path d="M32.0 9.0L51.9 43.5L12.1 43.5Z" fill="none" stroke="currentColor" stroke-opacity=".3" stroke-width="2.5" stroke-linejoin="round"/><line x1="32" y1="32" x2="32.0" y2="9.0" stroke="currentColor" stroke-width="3" stroke-linecap="round"/><line x1="32" y1="32" x2="51.9" y2="43.5" stroke="currentColor" stroke-width="3" stroke-linecap="round"/><line x1="32" y1="32" x2="12.1" y2="43.5" stroke="currentColor" stroke-width="3" stroke-linecap="round"/><circle cx="32.0" cy="9.0" r="7" fill="#6366f1"/><circle cx="51.9" cy="43.5" r="7" fill="#f59e0b"/><circle cx="12.1" cy="43.5" r="7" fill="#10b981"/><circle cx="32" cy="32" r="10" fill="currentColor"/><path d="M32 25.5Q32 32 38.5 32Q32 32 32 38.5Q32 32 25.5 32Q32 32 32 25.5Z" fill="var(--surface)"/></svg></div>
     <div>ReCode <small>· agents en direct</small></div>
   </div>
   <div class="target">
@@ -330,12 +349,13 @@
   <div class="banner err" id="banner-err"></div>
   <div class="banner ok" id="banner-ok"></div>
 
+
   <!-- KPIs -->
   <section class="kpis">
     <div class="card kpi"><div class="label">Coût estimé</div><div class="value" id="k-cost">$0.00</div><div class="hint" id="k-cost-h">tarif du modèle</div></div>
     <div class="card kpi"><div class="label">Tokens lus</div><div class="value" id="k-in">0</div><div class="hint" id="k-in-h">0 % servis par le cache</div></div>
     <div class="card kpi"><div class="label">Tokens écrits</div><div class="value" id="k-out">0</div><div class="hint">réflexion comprise</div></div>
-    <div class="card kpi"><div class="label">Agents lancés</div><div class="value" id="k-agents">0</div><div class="hint" id="k-agents-h">0 en cours</div></div>
+    <div class="card kpi"><div class="label">Exécutions d'agents</div><div class="value" id="k-agents">0</div><div class="hint" id="k-agents-h">0 en cours</div></div>
     <div class="card kpi"><div class="label">Appels d'outils</div><div class="value" id="k-tools">0</div><div class="hint" id="k-tools-h">lectures, écritures, recherches</div></div>
     <div class="card kpi"><div class="label">Tour de vérification</div><div class="value" id="k-round">—</div><div class="hint" id="k-round-h">boucle Vérificateur ↔ Builder</div></div>
     <div class="card kpi"><div class="label">Problèmes ouverts</div><div class="value" id="k-issues">—</div><div class="hint" id="k-issues-h">bloquants + importants</div></div>
@@ -448,6 +468,27 @@
       </div>
     </div>
   </section>
+  <!-- Rapport final (REPORT.md affiché dans la page) -->
+  <section class="card" id="report">
+    <div class="card-h"><h2>Rapport</h2><span class="sub">REPORT.md : résumé, coûts, ce qui a été retiré, problèmes restants</span>
+      <a class="btn" style="margin-left:auto" href="/out/REPORT.md" target="_blank">Ouvrir le fichier</a></div>
+    <div class="report-body" id="report-body"></div>
+  </section>
+  <!-- E-mail au commerçant (apparaît quand le site est fini) -->
+  <section class="card" id="mail" style="margin-top: 16px">
+    <div class="card-h"><h2>E-mail au commerçant</h2><span class="sub">rempli à partir de ton modèle, sans IA : relis, modifie, envoie</span></div>
+    <div class="mail-body">
+      <div class="mail-row"><label for="m-to">À</label><input class="mail-in" id="m-to" placeholder="adresse du commerçant"></div>
+      <div class="mail-row"><label for="m-subj">Objet</label><input class="mail-in" id="m-subj"></div>
+      <textarea class="mail-in" id="m-body" spellcheck="true"></textarea>
+      <div class="mail-actions">
+        <button class="btn" id="m-copy" type="button">Copier le texte</button>
+        <a class="btn" id="m-open" href="#">Ouvrir dans ma messagerie</a>
+        <button class="btn primary" id="m-send" type="button">Envoyer</button>
+        <span class="mail-status" id="m-status"></span>
+      </div>
+    </div>
+  </section>
 </main>
 
 <script>
@@ -545,6 +586,15 @@ function handle(ev) {
       break;
     }
     case "tool_call": toolEv(ev); break;
+    case "reviews":
+      if (ev.error) feed("system", "i-alert", "Avis Google non ajoutés", ev.error, true);
+      else feed("scanner", "i-check", `Avis Google : <b>${ev.rating}/5</b> (${ev.count} avis), ${ev.shown} avis retenus`,
+        ev.reviews.map((r) => `${"★".repeat(r.rating)} ${r.author} : « ${r.text.slice(0, 90)}${r.text.length > 90 ? "…" : ""} »`).join("\n"), true);
+      break;
+    case "design":
+      feed("builder", "i-build", `Direction artistique : <b>${esc(ev.name)}</b>`,
+        ev.colors.length ? `Couleurs tirées du ${ev.colors_from} : ${ev.colors.join("  ")}` : "Pas de couleur de marque trouvée", true);
+      break;
     case "agent_end": {
       const a = S.agents[ev.agent] || (S.agents[ev.agent] = { role: roleOf(ev), start: ev.ts - ev.duration_s });
       Object.assign(a, { end: ev.ts, status: "done", turns: ev.turns, tools: ev.tools, in: ev.input_tokens, cached: ev.cached_tokens, out: ev.output_tokens, cost: ev.cost_usd });
@@ -591,10 +641,12 @@ function handle(ev) {
       S.end = ev.ts; S.status = "done";
       for (const r in S.roles) if (S.roles[r].status === "working") S.roles[r].status = "done";
       const sm = ev.summary;
-      $("banner-ok").innerHTML = `<b>Terminé en ${mmss(S.end - S.start)}.</b> ${sm.rounds} tour(s) de vérification, ${sm.remaining_issues.length} problème(s) restant(s), coût estimé ${money(sm.total_cost_usd)}. <a href="/out/site/index.html" target="_blank">Ouvrir le site</a> · <a href="/out/REPORT.md" target="_blank">Lire le rapport</a>`;
+      $("banner-ok").innerHTML = `<b>Terminé en ${mmss(S.end - S.start)}.</b> ${sm.rounds} tour(s) de vérification, ${sm.remaining_issues.length} problème(s) restant(s), coût estimé ${money(sm.total_cost_usd)}. <a href="/out/site/index.html" target="_blank">Ouvrir le site</a> · <a href="#report">Lire le rapport ↓</a>`;
       $("banner-ok").classList.add("show");
       feed("system", "i-check", "Lancement terminé", `${fmt(sm.tokens.input)} tokens lus · ${fmt(sm.tokens.output)} écrits · ${money(sm.total_cost_usd)}`, true);
       reloadPreview();
+      loadReport();
+      loadMail();
       break;
     case "run_error":
       S.status = "error"; S.end = ev.ts;
@@ -655,6 +707,27 @@ function toolEv(ev) {
 //  Fil d'activité
 // ======================================================================
 let filter = "all";
+
+// ---------- Mini-Markdown : les modèles écrivent **gras**, `code`, listes... on l'affiche proprement ----------
+function mdInline(s) {
+  return esc(s).replace(/\*\*(.+?)\*\*/g, "<b>$1</b>").replace(/`([^`]+)`/g, "<code>$1</code>")
+    .replace(/(^|[^*])\*([^*\n]+)\*/g, "$1<i>$2</i>");
+}
+function md(s) {   // texte court (pensées, fil d'activité)
+  return String(s || "").split("\n").map((l) => mdInline(l.replace(/^\s*#{1,6}\s+/, "").replace(/^\s*[-*]\s+/, "• "))).join("\n");
+}
+function mdBlock(s) {   // document entier (REPORT.md)
+  const out = []; let list = false;
+  for (const line of String(s || "").split("\n")) {
+    const h = line.match(/^(#{1,4})\s+(.*)/), li = line.match(/^\s*[-*]\s+(.*)/);
+    if (!li && list) { out.push("</ul>"); list = false; }
+    if (h) out.push(`<h${Math.min(h[1].length + 2, 5)}>${mdInline(h[2])}</h${Math.min(h[1].length + 2, 5)}>`);
+    else if (li) { if (!list) { out.push("<ul>"); list = true; } out.push(`<li>${mdInline(li[1])}</li>`); }
+    else if (line.trim()) out.push(`<p>${mdInline(line)}</p>`);
+  }
+  if (list) out.push("</ul>");
+  return out.join("");
+}
 function feed(role, icon, html, detail, big = false, colorRole = null, err = false) {
   const box = $("feed");
   const el = document.createElement("div");
@@ -663,7 +736,7 @@ function feed(role, icon, html, detail, big = false, colorRole = null, err = fal
   el.style.setProperty("--c", colorOf(colorRole || role));
   const t = S.start ? mmss((S.lastTs || S.start) - S.start) : "00:00";
   el.innerHTML = `<span class="t">${t}</span><span class="ic"><svg><use href="#${icon}"/></svg></span>
-    <div class="body"><div class="line">${html}</div>${detail ? `<div class="detail">${esc(detail)}</div>` : ""}</div>`;
+    <div class="body"><div class="line">${html}</div>${detail ? `<div class="detail">${md(detail)}</div>` : ""}</div>`;
   if (filter !== "all" && filter !== role) el.style.display = "none";
   box.appendChild(el);
   while (box.children.length > 600) box.removeChild(box.firstChild);
@@ -742,7 +815,7 @@ function renderAgents() {
         <div class="metric"><span>Durée</span><b>${mmss(sum.dur)}</b></div>
         <div class="metric"><span>Agents</span><b>${mine.length}</b></div>
       </div>
-      <div class="agent-foot">${extra}${st.thought ? `<div class="thought">${esc(st.thought)}</div>` : ""}</div>
+      <div class="agent-foot">${extra}${st.thought ? `<div class="thought">${md(st.thought)}</div>` : ""}</div>
     </article>`;
   }).join("");
   $("agents").innerHTML = html;
@@ -755,7 +828,8 @@ function renderKpis() {
   $("k-cost").textContent = money(cost);
   $("k-in").textContent = short(tin); $("k-in-h").textContent = `${tin ? Math.round(100 * tc / tin) : 0} % servis par le cache`;
   $("k-out").textContent = short(tout);
-  $("k-agents").textContent = all.length; $("k-agents-h").textContent = `${all.filter((a) => a.status === "working").length} en cours`;
+  $("k-agents").textContent = all.length; const mini = Object.keys(S.agents).filter((n) => n.startsWith("image-")).length, working = all.filter((a) => a.status === "working").length;
+  $("k-agents-h").textContent = `3 agents principaux + ${mini} mini-agents photo` + (working ? ` · ${working} en cours` : "");
   $("k-tools").textContent = fmt(S.toolCount);
   const last = [...S.rounds].reverse().find((r) => r && r.issues);
   $("k-round").textContent = S.rounds.length ? `${S.rounds.length}/${S.maxRounds}` : "—";
@@ -906,6 +980,60 @@ handle = function (ev) {
 // ======================================================================
 //  Thème clair / sombre
 // ======================================================================
+
+// ---------- E-mail au commerçant ----------
+const TOKEN = "__RECODE_TOKEN__";
+let mailLoaded = false, mailArmed = false;
+function mailStatus(t, cls = "") { const e = $("m-status"); e.textContent = t; e.className = "mail-status " + cls; }
+async function loadReport() {
+  try {
+    const r = await fetch("/out/REPORT.md"); if (!r.ok) return;
+    $("report-body").innerHTML = mdBlock(await r.text()); $("report").classList.add("show");
+  } catch (e) { /* pas de rapport */ }
+}
+async function loadMail() {
+  if (mailLoaded) return;
+  try {
+    const r = await fetch("/api/email"); if (!r.ok) return;
+    const m = await r.json(); mailLoaded = true;
+    $("m-to").value = m.to; $("m-subj").value = m.subject; $("m-body").value = m.body;
+    $("mail").classList.add("show");
+    $("banner-ok").insertAdjacentHTML("beforeend", ` · <a href="#mail">E-mail au commerçant ↓</a>`);
+    if (m.sent) { $("m-send").disabled = true; mailStatus(`Déjà envoyé à ${m.sent.to} le ${m.sent.date}.`, "ok"); }
+    else if (!m.can_send) { $("m-send").disabled = true; mailStatus("Envoi direct désactivé : ajoute SMTP_USER et SMTP_PASSWORD dans .env (ou utilise « Ouvrir dans ma messagerie »)."); }
+    else if (!m.to) mailStatus("Aucune adresse trouvée sur l'ancien site : remplis le champ « À ».");
+  } catch (e) { /* pas de mail pour ce lancement */ }
+}
+$("m-copy").addEventListener("click", async () => {
+  await navigator.clipboard.writeText(`Objet : ${$("m-subj").value}\n\n${$("m-body").value}`);
+  mailStatus("Copié dans le presse-papiers.", "ok");
+});
+$("m-open").addEventListener("click", (e) => {
+  e.preventDefault();
+  location.href = `mailto:${encodeURIComponent($("m-to").value)}?subject=${encodeURIComponent($("m-subj").value)}&body=${encodeURIComponent($("m-body").value)}`;
+});
+$("m-send").addEventListener("click", async () => {
+  const b = $("m-send");
+  if (!mailArmed) {                       // 1er clic : on demande de confirmer (un mail envoyé ne se rattrape pas)
+    mailArmed = true; b.classList.replace("primary", "danger");
+    b.textContent = `Confirmer l'envoi à ${$("m-to").value || "?"}`;
+    setTimeout(() => { if (mailArmed) { mailArmed = false; b.classList.replace("danger", "primary"); b.textContent = "Envoyer"; } }, 6000);
+    return;
+  }
+  mailArmed = false; b.disabled = true; b.textContent = "Envoi…";
+  try {
+    const r = await fetch("/api/email/send", { method: "POST", headers: { "Content-Type": "application/json", "X-ReCode-Token": TOKEN },
+      body: JSON.stringify({ to: $("m-to").value.trim(), subject: $("m-subj").value, body: $("m-body").value }) });
+    const d = await r.json();
+    if (!r.ok) throw new Error(d.error);
+    b.textContent = "Envoyé ✓"; b.classList.replace("danger", "primary");
+    mailStatus(`Envoyé à ${d.sent.to} le ${d.sent.date}. Il est aussi dans tes « Messages envoyés ».`, "ok");
+  } catch (e) {
+    b.disabled = false; b.textContent = "Envoyer"; b.classList.replace("danger", "primary");
+    mailStatus("Échec : " + e.message, "err");
+  }
+});
+
 $("theme-toggle").addEventListener("click", () => {
   const next = document.documentElement.getAttribute("data-theme") === "dark" ? "light" : "dark";
   document.documentElement.setAttribute("data-theme", next);

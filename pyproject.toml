@@ -28,3 +28,4 @@ include = ["recode*"]
 
 [tool.setuptools.package-data]
 "recode.live" = ["dashboard.html"]
+"recode" = ["templates/*.txt"]

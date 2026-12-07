@@ -52,3 +52,21 @@ def test_logs_are_hidden_from_agents(tmp_path):
         ws.Read("logs/scanner.jsonl")
     out, _ = ws.Grep("Jupiler")
     assert "logs" not in out and "site.txt" in out
+
+
+def test_design_direction_is_stable_and_palette_from_logo(tmp_path):
+    from recode.design import DIRECTIONS, design_brief, pick_direction
+    assert pick_direction("a.be") == pick_direction("a.be") in DIRECTIONS
+    assert pick_direction("a.be", "affiche") == "affiche"
+    (tmp_path / "images").mkdir()
+    Image.new("RGB", (50, 50), (200, 60, 20)).save(tmp_path / "images" / "logo.png")
+    brief, info = design_brief("a.be", {"images": [{"file": "logo.png", "role": "logo", "keep": True}]}, tmp_path)
+    assert info["colors_from"] == "logo" and info["colors"][0] == "#c83c14"
+    assert "Polices" in brief
+
+
+def test_menu_item_keeps_core_name(tmp_path):
+    content = {"menus": [{"title": "Boissons", "sections": [{"items": [
+        {"name": "Kriek (cerise / bouteille)", "price": "3,80"}]}]}]}
+    ground_content(content, _raw(tmp_path))
+    assert content["menus"][0]["sections"][0]["items"][0]["name"] == "Kriek"

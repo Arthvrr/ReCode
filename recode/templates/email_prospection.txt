@@ -1,0 +1,32 @@
+Bonjour,
+
+Excusez-moi de vous déranger, je me permets de vous contacter pour vous faire une proposition.
+
+Étant étudiant en informatique à l'Université catholique de Louvain, la conception de sites web me passionne depuis plusieurs années. Afin d'allier cette passion à un petit job étudiant, j'ai décidé de proposer mes services de modernisation de sites web aux commerçants locaux de la région de {region}.
+
+J'ai pris le temps d'analyser votre site web actuel et de concevoir une nouvelle version, avec l'objectif de lui donner une apparence plus moderne, professionnelle et agréable à utiliser.
+
+Je vous laisse découvrir le résultat ici : {site_url}
+
+Il s'agit pour l'instant d'un premier prototype : celui-ci est entièrement modifiable et je peux bien entendu adapter certains éléments selon vos envies et vos besoins. Le site est également conçu pour être parfaitement lisible sur ordinateur comme sur téléphone.
+
+Si vous avez d'autres idées ou souhaitez ajouter certaines fonctionnalités, n'hésitez surtout pas à m'en faire part : l'objectif est de créer un site qui vous corresponde réellement !
+
+{paragraphe_perso}
+
+Si cette proposition vous intéresse, nous pourrons notamment discuter de la possibilité de relier ce nouveau site à votre nom de domaine actuel {domaine}{phrase_email}.
+
+Bien entendu, le travail réalisé implique une rémunération, dont nous pourrons discuter ensemble en fonction de vos besoins. Je peux également vous proposer un accompagnement sur le long terme en tant que webmaster, en assurant la gestion de l'hébergement, la mise en ligne, la maintenance et les éventuelles évolutions de votre site.
+
+N'hésitez pas à me faire savoir si cette proposition vous intéresse ou si vous avez des suggestions pour améliorer le prototype. Je suis joignable par téléphone quand vous le souhaitez{phrase_tel}.
+
+Je suis actuellement en Erasmus en Italie jusqu'en février, je ne peux donc malheureusement pas encore venir vous rencontrer. À mon retour, je serais ravi de pouvoir passer vous voir, discuter de votre projet et, pourquoi pas, réaliser quelques nouvelles photos pour votre site !
+
+Enfin, si vous ne souhaitez pas donner suite à cette proposition, une simple réponse « non merci » suffit et je ne vous recontacterai pas.
+
+Merci d'avoir pris le temps de me lire et je vous souhaite une excellente journée !
+
+Arthur Louette
+
+0475/64.19.53  
+arthurlouette12@gmail.com

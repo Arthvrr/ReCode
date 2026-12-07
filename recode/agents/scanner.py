@@ -276,6 +276,11 @@ def render_markdown(content: dict) -> str:
                            + (f" : {extra}" if extra else ""))
         if m.get("notes"):
             out.append(f"\n_{m['notes']}_")
+    g = content.get("google_reviews")
+    if g:
+        out += ["", f"## Avis Google : {g.get('rating')}/5 ({g.get('count')} avis) — {g.get('maps_url', '')}", ""]
+        for r in g.get("reviews", []):
+            out.append(f"- {'★' * int(r.get('rating') or 0)} {r['author']} ({r.get('date', '')}) : « {r['text']} »")
     if content.get("legal"):
         out += ["", "## Mentions légales", ""] + [f"- {x}" for x in content["legal"]]
     if content.get("other_facts"):

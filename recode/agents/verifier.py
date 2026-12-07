@@ -70,6 +70,11 @@ information (un plat, un prix, un horaire...) absente du nouveau site sous toute
 Le texte lu dans les images de l'ancien site est fourni plus bas : sers-t'en pour vérifier \
 les cartes et les prix.
 
+Les avis Google (champ google_reviews de content.json) viennent de l'API officielle de Google : \
+ils sont autorisés même s'ils ne sont pas sur l'ancien site. Vérifie seulement que chaque avis \
+affiché correspond MOT POUR MOT à google_reviews (texte, auteur, note) et que la note moyenne et \
+le nombre d'avis sont exacts ; un avis modifié ou inventé est "blocking".
+
 Ce qui est PERMIS et ne doit pas être signalé : les fonctions ajoutées (boutons d'appel, carte, \
 itinéraire, statut ouvert/fermé, galerie, barre d'appel mobile), une mise en page plus riche, \
 et les titres, boutons ou accroches neutres qui n'affirment rien sur le commerce ("Nos \

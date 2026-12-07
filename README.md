@@ -1,3 +1,10 @@
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="logos/recode-logo-dark.svg">
+    <img src="logos/recode-logo-light.svg" alt="Logo ReCode" width="96">
+  </picture>
+</p>
+
 # ReCode
 
 ReCode refait automatiquement le site web d'un petit commerce à partir de son ancien site.
@@ -48,6 +55,7 @@ recode https://www.linspiration.be --start-at verify  # relance seulement la bou
 recode https://www.linspiration.be --max-rounds 2 --max-budget 5   # moins de tours, plafond de 5 $ par agent
 recode https://www.linspiration.be --push             # + pousse le site dans un repo GitHub PRIVÉ (via gh)
 recode https://www.linspiration.be --live             # + tableau de bord en direct dans le navigateur
+recode https://www.linspiration.be --reviews          # + avis Google (clé GOOGLE_PLACES_API_KEY dans .env)
 recode https://www.linspiration.be --show             # revoit le tableau de bord d'un lancement passé
 ```
 
@@ -224,6 +232,35 @@ Le Builder ne voit jamais l'ancien site, seulement `content.json`. Il ne peut pa
 vieille mise en page, et tout ce qu'il affiche passe par des données vérifiables.
 Le Vérificateur n'a pas écrit le site : il n'a pas de raison de « se défendre ».
 
+### 7 bis. Éviter le « site fait par une IA »
+
+Sans consigne, un modèle produit toujours le site moyen qu'il a vu mille fois (même police,
+même héros centré, mêmes cartes à ombre) : tous les sites se ressembleraient. `design.py`
+donne au Builder une **direction artistique** différente par site (7 au choix : éditorial,
+affiche de bistrot, artisan, graphique, boutique, néo-rétro, classique), choisie à partir du
+nom de domaine, et une **palette tirée du logo** du commerce (Pillow). Le Builder a aussi une
+liste de « signes d'IA » à éviter. Forcer une direction : `--design affiche`.
+
+### 7 ter. Le mail au commerçant, sans IA
+
+Quand le site est fini, le tableau de bord affiche le mail de prospection prêt à relire :
+`outreach.py` remplit ton modèle (`recode/templates/email_prospection.txt`, ou ta version
+`email_template.txt` à la racine) avec le nom du commerce, son adresse e-mail, son domaine et
+le lien du nouveau site. Pas d'IA : le texte est le tien, c'est gratuit et prévisible.
+Trois boutons : copier, ouvrir dans ta messagerie, ou envoyer directement (Gmail avec un
+« mot de passe d'application »). L'envoi demande une confirmation, n'est possible qu'une
+fois par commerce (`email_sent.json`) et est protégé par un jeton secret : un autre site
+ouvert dans ton navigateur ne peut pas déclencher d'envoi à ta place (protection CSRF).
+
+### 7 quater. Les avis Google : une API, pas un agent
+
+`reviews.py` appelle l'API officielle Google Places (copier les avis depuis Google Maps est
+interdit) : il trouve la fiche du commerce (nom + adresse, en vérifiant le code postal pour
+éviter un homonyme), puis récupère la note, le nombre d'avis et jusqu'à 5 avis. On garde les
+4-5 étoiles avec un texte, mot pour mot. Le Builder les affiche avec l'auteur et la mention
+Google ; le Vérificateur contrôle qu'aucun avis n'a été modifié. Pas d'IA pour aller chercher
+des données qu'une API fournit proprement.
+
 ### 8. Rendre les agents observables
 
 Un agent qui tourne 10 minutes sans rien montrer, c'est une boîte noire. Chaque module appelle
@@ -258,3 +295,19 @@ et `--model` permet d'essayer un autre modèle (par ex. `--model claude-sonnet-5
 
 - **V2 : exécution dans le cloud** avec GitHub Actions (`recode --cloud <url>`), Mac fermé.
 - Mise en ligne via GitHub Pages, seulement après accord du commerçant.
+
+---
+
+## Le logo
+
+Le logo (`logos/`) représente **le réseau d'agents** de ReCode : au centre, l'orchestrateur, marqué de
+l'étincelle ✦ (le symbole courant de l'IA), relié à trois agents aux couleurs du tableau de bord :
+indigo pour le Scanner, ambre pour le Builder, vert pour le Vérificateur. Le triangle autour montre que
+les agents travaillent ensemble sur le même site, via l'orchestrateur.
+
+| Fichier | Usage |
+|---|---|
+| `recode-logo.svg` | s'adapte tout seul au mode clair ou sombre du système (favicon) |
+| `recode-logo-light.svg` | R foncé, pour fond clair |
+| `recode-logo-dark.svg` | R clair, pour fond sombre |
+| `recode-logo-mono.svg` | une seule couleur (`currentColor`), étincelle évidée, pour du texte ou un tampon |

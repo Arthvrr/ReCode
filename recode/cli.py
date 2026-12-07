@@ -16,6 +16,7 @@ import sys
 from pathlib import Path
 from urllib.parse import urlparse
 
+from .design import DIRECTIONS
 from .config import DEFAULT_MODELS, DEFAULT_PROVIDER, Settings
 from .orchestrator import STEPS, run_pipeline
 
@@ -47,10 +48,15 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--max-pages", type=int, default=40)
     p.add_argument("--max-rounds", type=int, default=3, help="tours max vérification -> correction")
     p.add_argument("--max-budget", type=float, default=None, help="plafond en $ par agent")
+    p.add_argument("--reviews", action="store_true",
+                   help="ajouter les avis Google du commerce (clé GOOGLE_PLACES_API_KEY dans .env)")
+    p.add_argument("--design", choices=list(DIRECTIONS), default=None,
+                   help="forcer une direction artistique (sinon : une différente par site)")
     p.add_argument("--start-at", choices=STEPS, default="crawl",
                    help="reprendre à une étape (réutilise les fichiers déjà produits)")
     p.add_argument("--push", action="store_true", help="pousser le site dans un repo GitHub privé (via gh)")
-    p.add_argument("--live", action="store_true", help="ouvrir le tableau de bord des agents dans le navigateur")
+    p.add_argument("--live", action="store_true", help="ouvrir le tableau de bord dans le navigateur et le garder ouvert à la fin "
+                        "(sans --live, il tourne quand même : son adresse s'affiche au lancement)")
     p.add_argument("--show", action="store_true",
                    help="revoir le dernier lancement de ce site dans le tableau de bord (sans rien relancer)")
     p.add_argument("--port", type=int, default=8765, help="port du tableau de bord (défaut : 8765)")
@@ -66,18 +72,19 @@ def main(argv: list[str] | None = None) -> int:
     settings = Settings(url=url, out_dir=(args.out / slug).resolve(), provider=args.provider,
                         model=args.model or DEFAULT_MODELS[args.provider],
                         max_pages=args.max_pages, max_rounds=args.max_rounds,
-                        max_budget_usd=args.max_budget)
+                        max_budget_usd=args.max_budget, design=args.design,
+                        reviews=args.reviews)
 
     if args.show:
         return _show(settings, args.port)
 
-    dashboard = None
-    if args.live:
-        from .live.events import start_bus
-        from .live.server import serve
-        settings.out_dir.mkdir(parents=True, exist_ok=True)
-        dashboard = serve(start_bus(settings.out_dir), settings.out_dir, port=args.port)
-        print(f"Tableau de bord : {dashboard}")
+    # Le tableau de bord tourne TOUJOURS : avec --live il s'ouvre tout seul, sinon tu peux
+    # ouvrir son adresse quand tu veux pendant le lancement.
+    from .live.events import start_bus
+    from .live.server import serve
+    settings.out_dir.mkdir(parents=True, exist_ok=True)
+    dashboard = serve(start_bus(settings.out_dir), settings.out_dir, port=args.port, open_browser=args.live)
+    print(f"Tableau de bord : {dashboard}" + ("" if args.live else "  (ouvre ce lien quand tu veux)"))
 
     print(f"ReCode → {url}\nIA : {settings.provider} ({settings.model})\nDossier de travail : {settings.out_dir}")
     try:
@@ -92,7 +99,7 @@ def main(argv: list[str] | None = None) -> int:
             print("  → Crédits ou quota de l'API épuisés. Le travail déjà fait est gardé dans "
                   f"{settings.out_dir}.\n  → Après recharge (ou avec l'autre fournisseur), reprends où tu "
                   "en étais, par exemple : --start-at verify", file=sys.stderr)
-        if dashboard:
+        if args.live:
             _keep_alive(dashboard)
         return 1
 
@@ -107,8 +114,10 @@ def main(argv: list[str] | None = None) -> int:
         from .publish import push_private_repo
         repo = push_private_repo(settings.site_dir, f"recode-{slug}", url)
         print(f"  Repo GitHub privé : {repo}")
-    if dashboard:
+    if args.live:
         _keep_alive(dashboard)
+    else:
+        print(f"  Revoir le tableau de bord : recode {args.url} --show")
     return 0
 
 
