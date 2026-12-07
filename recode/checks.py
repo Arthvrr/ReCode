@@ -91,6 +91,8 @@ def run_checks(content: dict, site_dir: Path, raw_dir: Path) -> list[dict]:
     # --- Numéros présents sur le nouveau site mais pas sur l'ancien : inventés ?
     known = {normalize_phone(p) for p in contact.get("phones", [])} | old_digits
     known |= {normalize_phone(str(f.get("value", ""))) for f in content.get("other_facts", [])}
+    facts = " ".join(f.get("text", "") for f in content.get("merchant_facts", []))  # confirmées par le commerçant
+    known |= {normalize_phone(m) for m in PHONE_RE.findall(facts)}
     for k in ("vat_number", "bank_account"):
         if content.get("business", {}).get(k):
             known.add(normalize_phone(content["business"][k]))
@@ -105,7 +107,7 @@ def run_checks(content: dict, site_dir: Path, raw_dir: Path) -> list[dict]:
         if email.lower() not in everything.lower():
             issues.append(_issue("blocking", "coordonnées", f"L'e-mail « {email} » n'apparaît pas sur le site.",
                                  fix=f"Afficher {email} avec un lien mailto:."))
-    known_emails = {e.lower() for e in contact.get("emails", [])} | {e.lower() for e in EMAIL_RE.findall(old_text)}
+    known_emails = {e.lower() for e in contact.get("emails", [])} | {e.lower() for e in EMAIL_RE.findall(old_text)} | {e.lower() for e in EMAIL_RE.findall(facts)}
     for e in set(EMAIL_RE.findall(visible + hrefs)):
         e = e.rstrip(".").lower()
         if e not in known_emails and not e.endswith((".png", ".jpg", ".webp")):

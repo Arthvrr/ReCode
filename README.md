@@ -273,6 +273,67 @@ en production on utilise des outils comme LangSmith, Langfuse ou OpenTelemetry p
 
 ---
 
+## Vérificateur visuel (Playwright)
+
+Le vérificateur texte lit le HTML : il ne voit pas qu'un numéro de téléphone passe sur deux lignes
+ou qu'une photo est floue. À chaque tour de vérification, ReCode ouvre donc le site dans un vrai
+navigateur (Chromium, via Playwright), en largeur téléphone (375 px), tablette (768 px) et ordinateur (1280 px) :
+
+1. **Contrôles automatiques, sans IA** (`recode/visual.py`) : page qui déborde sur le côté, lien du menu,
+   bouton, téléphone ou prix coupé sur plusieurs lignes, image cassée ou agrandie au-delà de sa taille
+   réelle (floue), erreur JavaScript.
+2. **Un agent qui regarde les captures** (`visuel-N`) comme un directeur artistique : alignements,
+   galeries avec des trous, contrastes, hiérarchie, finitions.
+
+Il tourne **en parallèle** du vérificateur texte ; ses défauts rejoignent le même rapport, que le
+Builder corrige au tour suivant. Les captures sont dans `reports/captures-tour-N/` et sur le tableau de bord.
+
+```bash
+pip install -e ".[visual]"
+playwright install chromium
+```
+
+Sans Playwright, ReCode continue sans vérification visuelle. `--no-visual` la désactive.
+Coût estimé : environ 0,10 à 0,30 $ par tour (12 à 20 captures).
+
+## Retouches par chat (dans le tableau de bord)
+
+Quand le site est fini, une zone de chat apparaît entre le rapport et l'e-mail. Tu écris
+« mets la carte avant la galerie » ou « le vert du bandeau est trop vif », et :
+
+1. ReCode garde une copie du site (bouton **Annuler la dernière retouche**) ;
+2. un agent **retouche** (le Builder, mêmes règles, écriture limitée à `site/`) fait seulement ce qui est demandé ;
+3. les contrôles sans IA repassent (coordonnées, inventions, mise en page dans un vrai navigateur) ;
+   si la retouche a créé un **nouveau** problème grave, le Builder le corrige aussitôt ;
+4. la réponse s'affiche dans le chat, l'aperçu se recharge, la retouche est notée dans `REPORT.md`.
+
+Seul le Builder travaille : le Scanner a déjà extrait les données et le grand Vérificateur coûte cher.
+C'est du **human-in-the-loop** : un humain relit et corrige le travail des agents avant l'envoi.
+
+Aucune info inventée : pour ajouter un fait absent de l'ancien site (« on fait aussi des plats à
+emporter »), coche **Info confirmée par le commerçant**. Le fait est alors rangé dans `content.json`
+(`merchant_facts`) et accepté par les vérifications.
+
+Le chat marche à la fin d'un lancement avec `--live`, ou plus tard avec `recode <site> --show`
+(qui reprend automatiquement l'IA utilisée pour ce site). Historique : `chat.json` ; copies : `versions/`.
+
+## Mode économique `--flex` (Gemini)
+
+```bash
+recode https://www.exemple.be --provider gemini --flex
+```
+
+Les agents passent par le niveau **Flex** de Gemini : **50 % moins cher**, mais chaque réponse du modèle
+prend de 1 à 15 minutes au lieu de quelques secondes. Un lancement complet dure donc plusieurs heures :
+parfait pour la nuit. Si les serveurs Flex de Google sont saturés, ReCode réessaie, puis refait cet
+appel au tarif normal plutôt que d'échouer. Sans `--flex`, tout tourne au tarif normal, en quelques secondes par réponse.
+Les retouches du chat ne passent jamais en Flex (tu attends la réponse).
+
+Pourquoi Flex et pas la vraie « Batch API » ? La Batch API (Gemini comme Anthropic, -50 % aussi)
+traite des requêtes **isolées** en différé, jusqu'à 24 h. Or nos agents font des dizaines d'allers-retours
+(le modèle demande un outil, on lui répond, il continue) : chaque aller-retour attendrait son tour.
+Flex donne la même remise en gardant la conversation. Avec `--provider claude`, `--flex` est refusé.
+
 ## Coûts et durée
 
 Avec Claude, chaque agent affiche son coût en dollars, et `summary.json` fait le total.

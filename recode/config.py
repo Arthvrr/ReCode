@@ -6,6 +6,8 @@ pour que le reste du code ne contienne pas de « nombres magiques ».
 
 from __future__ import annotations
 
+import os
+from contextvars import ContextVar
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -25,6 +27,19 @@ PRICES_PER_MTOK = {
 }
 
 
+# Mode --flex (Gemini seulement) : niveau « Flex », 50 % moins cher, réponses plus lentes.
+# https://ai.google.dev/gemini-api/docs/flex-inference
+# Désactivé par défaut. --flex le règle par une variable d'environnement, pour que tous les
+# agents le voient sans changer leur code.
+FLEX_DISCOUNT = 0.5
+# Les retouches du chat sont interactives : jamais en Flex (tu attends la réponse devant l'écran).
+INTERACTIVE: ContextVar[bool] = ContextVar("recode_interactive", default=False)
+
+
+def flex_mode() -> bool:
+    return (not INTERACTIVE.get()) and os.environ.get("RECODE_FLEX", "").lower() in ("1", "true", "oui", "yes")
+
+
 @dataclass
 class Settings:
     url: str                       # URL de l'ancien site
@@ -36,6 +51,7 @@ class Settings:
     max_rounds: int = 3            # tours max de la boucle vérification -> correction
     max_budget_usd: float | None = None  # plafond de dépense par agent (optionnel)
     reviews: bool = False                # ajouter les avis Google (API Places, clé GOOGLE_PLACES_API_KEY)
+    visual: bool = True                  # vérification visuelle (captures Playwright), si installé
     design: str | None = None            # direction artistique forcée (sinon choisie selon le domaine)
 
     # Chemins dérivés : un seul endroit pour savoir « où est quoi ».

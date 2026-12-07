@@ -36,7 +36,7 @@ from google import genai
 from google.genai import errors as genai_errors
 from google.genai import types
 
-from ..config import PRICES_PER_MTOK
+from ..config import FLEX_DISCOUNT, PRICES_PER_MTOK, flex_mode
 from ..live.events import agent_role, emit
 from .base import AgentRun
 
@@ -219,8 +219,31 @@ async def run_gemini_agent(
     log=print,
 ) -> AgentRun:
     # Le client lit la clé dans la variable d'environnement GEMINI_API_KEY.
-    client = genai.Client(http_options=types.HttpOptions(
-        retry_options=types.HttpRetryOptions(attempts=5, http_status_codes=[429, 500, 502, 503, 504])))
+    # Mode --flex : on passe par le niveau « Flex » de Gemini, 50 % moins cher. Les réponses
+    # arrivent en 1 à 15 min au lieu de quelques secondes, et Google peut refuser la requête
+    # (503/429) quand ses serveurs sont chargés : on réessaie plus longtemps, puis on bascule
+    # en tarif normal pour cet appel-là plutôt que de faire échouer tout le lancement.
+    flex = flex_mode()
+    retry = (types.HttpRetryOptions(attempts=6, initial_delay=15, max_delay=240,
+                                    http_status_codes=[429, 500, 502, 503, 504]) if flex else
+             types.HttpRetryOptions(attempts=5, http_status_codes=[429, 500, 502, 503, 504]))
+    client = genai.Client(http_options=types.HttpOptions(retry_options=retry, timeout=900_000 if flex else None))
+    tier = types.ServiceTier.FLEX if flex else None
+
+    async def ask(**kw):
+        """Un appel au modèle, en Flex si demandé, avec repli sur le tarif normal."""
+        run.calls += 1
+        if tier is None:
+            return await client.aio.models.generate_content(**kw)
+        cfg = kw.pop("config")
+        try:
+            return await client.aio.models.generate_content(config=cfg.model_copy(update={"service_tier": tier}), **kw)
+        except genai_errors.APIError as e:
+            if e.code not in (429, 503):
+                raise
+            run.flex_fallbacks += 1
+            log(f"  · {name} : serveurs Flex saturés, cet appel passe au tarif normal")
+            return await client.aio.models.generate_content(config=cfg, **kw)
     ws = Workspace(cwd, writable_dir)
     declarations = [types.FunctionDeclaration(name=t, description=TOOL_SPECS[t]["description"],
                                               parameters_json_schema=TOOL_SPECS[t]["parameters"])
@@ -254,7 +277,7 @@ async def run_gemini_agent(
     try:
         for turn in range(1, max_turns + 1):
             run.turns = turn
-            resp = await client.aio.models.generate_content(model=model, contents=history, config=config)
+            resp = await ask(model=model, contents=history, config=config)
             account(resp)
             emit("agent_usage", agent=name, role=agent_role(name), turn=turn, input_tokens=run.input_tokens,
                  cached_tokens=run.cached_tokens, output_tokens=run.output_tokens)
@@ -314,7 +337,7 @@ async def run_gemini_agent(
         if output_schema is not None:
             history.append(types.Content(role="user", parts=[types.Part.from_text(
                 text="Rends maintenant ton résultat final, complet, au format JSON demandé.")]))
-            resp = await client.aio.models.generate_content(
+            resp = await ask(
                 model=model, contents=history,
                 config=types.GenerateContentConfig(
                     system_instruction=system_prompt, thinking_config=thinking,
@@ -344,8 +367,10 @@ async def run_gemini_agent(
     if price:
         run.cost_usd = ((run.input_tokens - run.cached_tokens) * price[0] + run.cached_tokens * price[1]
                         + run.output_tokens * price[2]) / 1e6
+        if flex and run.calls:   # remise Flex, sauf sur les appels repassés au tarif normal
+            run.cost_usd *= 1 - FLEX_DISCOUNT * (1 - run.flex_fallbacks / run.calls)
     cache_pct = 100 * run.cached_tokens / run.input_tokens if run.input_tokens else 0
     log(f"  ■ agent {name} terminé : {run.turns} tours, {len(run.tool_calls)} outils, "
         f"{run.duration_s:.0f}s, {run.input_tokens:,} tokens lus ({cache_pct:.0f}% en cache) / "
-        f"{run.output_tokens:,} écrits" + (f", ≈ ${run.cost_usd:.2f}" if price else ""))
+        f"{run.output_tokens:,} écrits" + (f", ≈ ${run.cost_usd:.2f}" if price else "") + (" (tarif Flex)" if flex else ""))
     return run

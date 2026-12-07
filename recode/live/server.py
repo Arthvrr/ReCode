@@ -6,6 +6,8 @@ Routes :
                    chaque événement dès qu'il se produit (pas besoin de rafraîchir)
     /out/<chemin>  les fichiers du dossier de travail (nouveau site, miniatures, rapports)
     /api/email     le mail de prospection prêt à relire (GET) ; /api/email/send l'envoie (POST)
+    /api/chat      le chat de retouches (GET : historique ; POST : nouvelle demande) ;
+                   /api/chat/undo annule la dernière retouche (POST). Voir recode/chat.py.
 
 Sécurité de l'envoi : n'importe quelle page web ouverte dans ton navigateur pourrait
 essayer d'appeler http://127.0.0.1:8765/api/email/send. Pour l'empêcher, le serveur
@@ -32,9 +34,19 @@ from .events import EventBus
 DASHBOARD = Path(__file__).with_name("dashboard.html")
 
 
-def _handler(bus: EventBus, out_dir: Path):
+def _handler(bus: EventBus, out_dir: Path, settings=None, chat_ready: threading.Event | None = None):
     root = out_dir.resolve()
     token = secrets.token_urlsafe(24)
+    chat_lock = threading.Lock()          # une seule retouche à la fois
+
+    def _run_retouch(message: str, confirmed: bool) -> None:
+        """Tourne dans son propre fil : l'agent peut mettre plusieurs minutes."""
+        import asyncio
+        from ..chat import retouch
+        try:
+            asyncio.run(retouch(settings, message, confirmed))
+        finally:
+            chat_lock.release()
 
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, *args):  # pas de bruit dans le terminal
@@ -55,6 +67,8 @@ def _handler(bus: EventBus, out_dir: Path):
                 return self._send(200, page.encode("utf-8"), "text/html; charset=utf-8")
             if path == "/api/email":
                 return self._email()
+            if path == "/api/chat":
+                return self._chat_state()
             if path == "/events":
                 return self._stream()
             if path.startswith("/out/"):
@@ -83,19 +97,54 @@ def _handler(bus: EventBus, out_dir: Path):
                         sent=json.loads(sent.read_text(encoding="utf-8")) if sent.exists() else None)
             return self._json(200, mail)
 
-        def do_POST(self):
-            if urlparse(self.path).path != "/api/email/send":
-                return self._json(404, {"error": "introuvable"})
+        def _authorized(self) -> bool:
             origin = self.headers.get("Origin", "")
             host = self.headers.get("Host", "")
-            if self.headers.get("X-ReCode-Token") != token or (origin and origin != f"http://{host}"):
+            return self.headers.get("X-ReCode-Token") == token and (not origin or origin == f"http://{host}")
+
+        def _body(self) -> dict:
+            n = int(self.headers.get("Content-Length", "0"))
+            return json.loads(self.rfile.read(min(n, 100_000)) or b"{}")
+
+        def _chat_state(self):
+            from ..chat import load_history
+            ready = settings is not None and chat_ready is not None and chat_ready.is_set()
+            return self._json(200, {
+                "available": ready and (root / "site" / "index.html").exists(),
+                "busy": chat_lock.locked(),
+                "history": load_history(settings) if settings is not None else [],
+            })
+
+        def do_POST(self):
+            path = urlparse(self.path).path
+            if path not in ("/api/email/send", "/api/chat", "/api/chat/undo"):
+                return self._json(404, {"error": "introuvable"})
+            if not self._authorized():
                 return self._json(403, {"error": "requête refusée (jeton invalide)"})
             try:
-                n = int(self.headers.get("Content-Length", "0"))
-                data = json.loads(self.rfile.read(min(n, 100_000)) or b"{}")
-                from ..outreach import send_email
-                info = send_email(data.get("to", ""), data.get("subject", ""), data.get("body", ""), root)
-                return self._json(200, {"ok": True, "sent": info})
+                data = self._body()
+                if path == "/api/email/send":
+                    from ..outreach import send_email
+                    info = send_email(data.get("to", ""), data.get("subject", ""), data.get("body", ""), root)
+                    return self._json(200, {"ok": True, "sent": info})
+                if settings is None or chat_ready is None or not chat_ready.is_set():
+                    return self._json(409, {"error": "Le chat est disponible une fois le lancement terminé "
+                                                     "(avec --live, ou plus tard avec --show)."})
+                if not chat_lock.acquire(blocking=False):
+                    return self._json(409, {"error": "Une retouche est déjà en cours, patiente un instant."})
+                if path == "/api/chat/undo":
+                    try:
+                        from ..chat import undo_last
+                        return self._json(200, {"ok": True, "undone": undo_last(settings)})
+                    finally:
+                        chat_lock.release()
+                message = str(data.get("message", "")).strip()[:2000]
+                if not message:
+                    chat_lock.release()
+                    return self._json(400, {"error": "Message vide."})
+                threading.Thread(target=_run_retouch, args=(message, bool(data.get("confirmed"))),
+                                 daemon=True).start()
+                return self._json(202, {"ok": True})
             except Exception as e:  # message lisible pour la page
                 return self._json(400, {"error": str(e)})
 
@@ -121,11 +170,15 @@ def _handler(bus: EventBus, out_dir: Path):
     return Handler
 
 
-def serve(bus: EventBus, out_dir: Path, port: int = 8765, open_browser: bool = True) -> str:
-    """Démarre le serveur en arrière-plan et renvoie son adresse."""
+def serve(bus: EventBus, out_dir: Path, port: int = 8765, open_browser: bool = True,
+          settings=None, chat_ready: threading.Event | None = None) -> str:
+    """Démarre le serveur en arrière-plan et renvoie son adresse.
+
+    settings + chat_ready : active le chat de retouches une fois chat_ready.set() appelé
+    (quand le lancement est fini : on ne retouche pas un site en pleine construction)."""
     for p in range(port, port + 20):              # premier port libre
         try:
-            server = ThreadingHTTPServer(("127.0.0.1", p), _handler(bus, out_dir))
+            server = ThreadingHTTPServer(("127.0.0.1", p), _handler(bus, out_dir, settings, chat_ready))
             break
         except OSError:
             continue

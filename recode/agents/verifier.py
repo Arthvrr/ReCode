@@ -73,7 +73,9 @@ les cartes et les prix.
 Les avis Google (champ google_reviews de content.json) viennent de l'API officielle de Google : \
 ils sont autorisés même s'ils ne sont pas sur l'ancien site. Vérifie seulement que chaque avis \
 affiché correspond MOT POUR MOT à google_reviews (texte, auteur, note) et que la note moyenne et \
-le nombre d'avis sont exacts ; un avis modifié ou inventé est "blocking".
+le nombre d'avis sont exacts ; un avis modifié ou inventé est "blocking". \
+Les infos du champ merchant_facts de content.json ont été confirmées par le commerçant lui-même \
+(via le chat de retouches) : elles sont autorisées même si l'ancien site ne les contient pas.
 
 Ce qui est PERMIS et ne doit pas être signalé : les fonctions ajoutées (boutons d'appel, carte, \
 itinéraire, statut ouvert/fermé, galerie, barre d'appel mobile), une mise en page plus riche, \
@@ -141,7 +143,40 @@ def _new_block(site_dir: Path) -> str:
     return "\n\n".join(out)
 
 
-async def verify(settings: Settings, content: dict, round_no: int, log=print) -> tuple[dict, AgentRun]:
+async def verify(settings: Settings, content: dict, round_no: int, log=print) -> tuple[dict, list[AgentRun]]:
+    """Vérification texte (agent + contrôles) et, si possible, visuelle (captures), EN PARALLÈLE."""
+    import asyncio
+    from .. import visual
+
+    tasks = [_verify_text(settings, content, round_no, log)]
+    use_visual = settings.visual and visual.available()
+    if settings.visual and not use_visual and round_no == 1:
+        log("  ⚠ Vérification visuelle désactivée : Playwright n'est pas installé "
+            "(pip install -e \".[visual]\" puis playwright install chromium).")
+    if use_visual:
+        tasks.append(visual.visual_review(settings, content, round_no, ISSUES_SCHEMA, log=log))
+    results = await asyncio.gather(*tasks, return_exceptions=True)
+    report, run = results[0] if not isinstance(results[0], BaseException) else (_raise(results[0]))
+    runs = [run]
+    if use_visual:
+        if isinstance(results[1], BaseException):
+            log(f"  ! Vérification visuelle impossible : {results[1]}")
+        else:
+            vis_issues, vrun = results[1]
+            runs.append(vrun)
+            report["issues"] += vis_issues
+            report["visual_issues"] = len(vis_issues)
+            log(f"  · vérification visuelle : {len(vis_issues)} défaut(s) d'affichage")
+            (settings.reports_dir / f"round-{round_no}.json").write_text(
+                json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
+    return report, runs
+
+
+def _raise(e: BaseException):
+    raise e
+
+
+async def _verify_text(settings: Settings, content: dict, round_no: int, log=print) -> tuple[dict, AgentRun]:
     auto = run_checks(content, settings.site_dir, settings.raw_dir)
     log(f"  ✓ contrôles automatiques : {len(auto)} problème(s)")
     emit("auto_checks", round=round_no, issues=auto)

@@ -103,6 +103,8 @@ d'avis et un lien « Voir tous les avis sur Google » (maps_url). Pour chaque av
 EXACT (jamais modifié, raccourci seulement avec « … » s'il est très long), le prénom/nom de \
 l'auteur (lien vers author_url), les étoiles et la date. Mentionne clairement « Avis Google ». \
 N'invente aucun avis, n'en modifie aucun, ne présente pas la note comme autre chose.
+Infos confirmées par le commerçant ("merchant_facts", s'il existe) : ce sont de vrais faits, \
+utilise-les comme le reste de content.json.
 Ne mentionne JAMAIS l'agence qui a créé l'ancien site (champ old_site_credit) : ce n'est pas \
 elle qui a fait le nouveau.
 """
@@ -201,7 +203,7 @@ async def build(settings: Settings, content: dict, log=print) -> AgentRun:
     )
 
 
-async def fix(settings: Settings, issues: list[dict], round_no: int, log=print) -> AgentRun:
+async def fix(settings: Settings, issues: list[dict], round_no: int | str, log=print) -> AgentRun:
     issues_txt = "\n".join(
         f"{i}. [{x.get('severity', '?')}/{x.get('category', '?')}] {x.get('description', '')}"
         + (f"\n   Où : {x['location']}" if x.get("location") else "")

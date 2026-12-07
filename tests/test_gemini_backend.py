@@ -79,3 +79,31 @@ def test_stale_reads_are_forgotten():
     gemini_backend._forget_stale_reads(history, reads, {"site/a.html"})
     assert history[2].parts[0].function_response.response["output"] == gemini_backend.STALE
     assert history[4].parts[0].function_response.response["output"] == big   # la plus récente reste
+
+
+def test_flex_tier_and_fallback(tmp_path, monkeypatch):
+    """--flex : les appels partent en Flex ; un refus 503 est refait au tarif normal."""
+    from google.genai import errors
+
+    tiers = []
+
+    class FlexModels:
+        calls = 0
+
+        async def generate_content(self, model, contents, config):
+            tiers.append(config.service_tier)
+            FlexModels.calls += 1
+            if FlexModels.calls == 1:
+                raise errors.ServerError(503, {"error": {"message": "overloaded", "status": "UNAVAILABLE"}})
+            return _resp([types.Part.from_text(text="Fini.")])
+
+    client = type("C", (), {})()
+    client.aio = type("Aio", (), {})()
+    client.aio.models = FlexModels()
+    monkeypatch.setattr(gemini_backend.genai, "Client", lambda **kw: client)
+    monkeypatch.setenv("RECODE_FLEX", "1")
+    run = asyncio.run(gemini_backend.run_gemini_agent(
+        name="t", system_prompt="s", prompt="p", cwd=tmp_path, tools=["Read"], model="gemini-3.8-flash",
+        log_dir=tmp_path / "logs", log=lambda *a: None))
+    assert tiers == [types.ServiceTier.FLEX, None]      # Flex refusé, puis tarif normal
+    assert run.flex_fallbacks == 1 and run.text == "Fini."

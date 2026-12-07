@@ -265,6 +265,12 @@
   .btn { display: inline-flex; align-items: center; gap: 6px; padding: 6px 11px; border-radius: 9px; border: 1px solid var(--border);
          background: var(--surface); color: var(--text); text-decoration: none; font-size: 12.5px; font-weight: 500; }
   .btn:hover { background: var(--surface-2); }
+  /* Captures */
+  .shot-page { margin-bottom: 14px; } .shot-page h3 { font-size: 13px; margin: 0 0 8px; font-weight: 600; }
+  .shot-row { display: grid; grid-template-columns: 0.55fr 0.9fr 1.6fr; gap: 12px; align-items: start; }
+  .shot { display: block; border: 1px solid var(--border); border-radius: 10px; overflow: hidden; background: var(--surface-2); text-decoration: none; color: var(--muted); }
+  .shot img { display: block; width: 100%; height: 260px; object-fit: cover; object-position: top; }
+  .shot span { display: block; font-size: 11.5px; padding: 6px 8px; }
   /* Rapport */
   #report { display: none; margin-top: 16px; } #report.show { display: block; }
   .report-body { padding: 8px 22px 18px; font-size: 13.5px; line-height: 1.6; max-height: 640px; overflow: auto; }
@@ -273,6 +279,22 @@
   .report-body code { font-size: 12px; background: var(--surface-2); padding: 1px 5px; border-radius: 5px; }
   /* E-mail au commerçant */
   #mail { display: none; } #mail.show { display: block; }
+  #chat { display: none; margin-top: 16px; } #chat.show { display: block; }
+  .chat-log { padding: 14px 16px; display: flex; flex-direction: column; gap: 10px; max-height: 460px; overflow-y: auto; }
+  .chat-log .empty { color: var(--muted); font-size: 13px; }
+  .bubble { max-width: 78%; padding: 9px 12px; border-radius: 12px; font-size: 13.5px; line-height: 1.5; border: 1px solid var(--border); }
+  .bubble.me { align-self: flex-end; background: color-mix(in srgb, var(--info) 12%, var(--surface)); border-color: color-mix(in srgb, var(--info) 35%, var(--border)); }
+  .bubble.ai { align-self: flex-start; background: var(--surface-2); }
+  .bubble.err { border-color: var(--danger); }
+  .bubble .meta { font-size: 11.5px; color: var(--muted); margin-top: 5px; }
+  .bubble.undone { opacity: .55; } .bubble.undone .txt { text-decoration: line-through; }
+  .bubble.pending .txt::after { content: " …"; animation: blink 1.2s infinite; }
+  @keyframes blink { 50% { opacity: .2; } }
+  .chat-form { border-top: 1px solid var(--border); padding: 12px 16px; display: grid; gap: 8px; }
+  .chat-form textarea.mail-in { min-height: 70px; height: 70px; resize: vertical; }
+  .chat-opts { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; font-size: 12.5px; color: var(--muted); }
+  .chat-opts label { display: inline-flex; gap: 6px; align-items: center; cursor: pointer; }
+  .chat-opts .sp { flex: 1; }
   .mail-body { padding: 16px; display: grid; gap: 10px; }
   .mail-row { display: grid; grid-template-columns: 70px 1fr; gap: 10px; align-items: center; font-size: 13px; }
   .mail-row label { color: var(--muted); }
@@ -425,6 +447,13 @@
     <div class="card-b"><div class="gallery" id="gallery"><div class="empty">Les images apparaîtront pendant le crawl.</div></div></div>
   </section>
 
+  <!-- Captures du nouveau site (vérification visuelle) -->
+  <section class="card" id="shots-card" style="display:none">
+    <div class="card-h"><h2>Captures du nouveau site</h2><span class="sub">vues par le Vérificateur visuel : téléphone, tablette, ordinateur</span>
+      <div class="right"><span class="chip" id="shots-count"></span></div></div>
+    <div class="card-b"><div id="shots"></div></div>
+  </section>
+
   <!-- Verification + Data -->
   <section class="grid-2">
     <div class="card">
@@ -473,6 +502,21 @@
     <div class="card-h"><h2>Rapport</h2><span class="sub">REPORT.md : résumé, coûts, ce qui a été retiré, problèmes restants</span>
       <a class="btn" style="margin-left:auto" href="/out/REPORT.md" target="_blank">Ouvrir le fichier</a></div>
     <div class="report-body" id="report-body"></div>
+  </section>
+  <!-- Chat de retouches (après le lancement, avec --live ou --show) -->
+  <section class="card" id="chat">
+    <div class="card-h"><h2>Retouches par chat</h2><span class="sub">demande une modification : le Builder l'applique, puis les contrôles automatiques repassent</span></div>
+    <div class="chat-log" id="chat-log"><div class="empty">Par exemple : « mets le menu avant la galerie », « le vert du bandeau est trop vif », « agrandis les photos de la page d'accueil ».</div></div>
+    <div class="chat-form">
+      <textarea class="mail-in" id="c-msg" placeholder="Ta demande de retouche…  (Ctrl+Entrée pour envoyer)"></textarea>
+      <div class="chat-opts">
+        <label title="À cocher seulement si le commerçant t'a donné cette information : elle sera ajoutée aux données et notée dans le rapport."><input type="checkbox" id="c-fact"> Info confirmée par le commerçant</label>
+        <span class="sp"></span>
+        <span class="mail-status" id="c-status"></span>
+        <button class="btn" id="c-undo" type="button">Annuler la dernière retouche</button>
+        <button class="btn primary" id="c-send" type="button">Envoyer</button>
+      </div>
+    </div>
   </section>
   <!-- E-mail au commerçant (apparaît quand le site est fini) -->
   <section class="card" id="mail" style="margin-top: 16px">
@@ -626,6 +670,18 @@ function handle(ev) {
       S.rounds[ev.round - 1] = S.rounds[ev.round - 1] || { round: ev.round, issues: null };
       $("st-verify").textContent = `tour ${ev.round}/${S.maxRounds} en cours`;
       break;
+    case "screenshots": {
+      const byPage = {};
+      for (const sh of ev.shots) { (byPage[sh.page] ||= {})[sh.device] ||= []; byPage[sh.page][sh.device].push(sh.file); }
+      $("shots").innerHTML = Object.entries(byPage).map(([pg, devs]) => `<div class="shot-page"><h3>${esc(pg)}</h3><div class="shot-row">` +
+        ["telephone", "tablette", "ordinateur"].map((d) => devs[d] ? `<a class="shot" href="/out/${encodeURI(devs[d][0])}" target="_blank">
+          <img loading="lazy" src="/out/${encodeURI(devs[d][0])}" alt="${esc(pg)} ${d}"><span>${d} · ${devs[d].length} capture(s)</span></a>` : "<div></div>").join("") + "</div></div>").join("");
+      $("shots-count").textContent = `tour ${ev.round} · ${ev.shots.length} captures · ${ev.auto.length} défaut(s) mesuré(s)`;
+      $("shots-card").style.display = "";
+      feed("verifier", "i-image", `Vérification visuelle (tour ${ev.round}) : ${ev.shots.length} captures`,
+        ev.auto.length ? ev.auto.slice(0, 4).map((i) => `${i.location} : ${i.description}`).join("\n") : "Aucun défaut mesuré par le navigateur", true);
+      break;
+    }
     case "round_result":
       S.rounds[ev.round - 1] = { round: ev.round, issues: ev.issues, summary: ev.summary, serious: ev.serious };
       $("st-verify").textContent = ev.serious ? `tour ${ev.round} : ${ev.serious} problème(s) → correction` : `tour ${ev.round} : conforme ✓`;
@@ -647,6 +703,24 @@ function handle(ev) {
       reloadPreview();
       loadReport();
       loadMail();
+      loadChat();
+      break;
+    case "chat_start":
+      chatPending = ev.message;
+      feed("builder", "i-build", `Retouche n°${ev.n} demandée`, ev.message, true);
+      renderChat();
+      break;
+    case "chat_fix":
+      chatStatus(`La retouche a créé ${ev.issues} problème(s) : le Builder les corrige…`);
+      break;
+    case "chat_reply":
+      chatPending = null;
+      feed("builder", ev.status === "ok" ? "i-check" : "i-alert", `Retouche n°${ev.n} ${ev.status === "ok" ? "faite" : "en échec"}`, ev.reply, true);
+      reloadPreview(); loadReport(); loadChat();
+      break;
+    case "chat_undo":
+      feed("system", "i-loop", `Retouche n°${ev.n} annulée`, null, true);
+      reloadPreview(); loadReport(); loadChat();
       break;
     case "run_error":
       S.status = "error"; S.end = ev.ts;
@@ -662,8 +736,11 @@ function label(name) {
   if (name.startsWith("image-")) return "Descripteur d'image";
   if (name === "scanner") return "Scanner";
   if (name === "builder") return "Builder";
-  let m = name.match(/^builder-fix-(\d+)/); if (m) return `Builder (correction ${m[1]})`;
+  let m = name.match(/^builder-fix-retouche-(\d+)/); if (m) return `Builder (correction de la retouche ${m[1]})`;
+  m = name.match(/^retouche-(\d+)/); if (m) return `Retouche n°${m[1]}`;
+  m = name.match(/^builder-fix-(\d+)/); if (m) return `Builder (correction ${m[1]})`;
   m = name.match(/^verifier-(\d+)/); if (m) return `Vérificateur (tour ${m[1]})`;
+  m = name.match(/^visuel-(\d+)/); if (m) return `Vérificateur visuel (tour ${m[1]})`;
   return name;
 }
 
@@ -1032,6 +1109,60 @@ $("m-send").addEventListener("click", async () => {
     b.disabled = false; b.textContent = "Envoyer"; b.classList.replace("danger", "primary");
     mailStatus("Échec : " + e.message, "err");
   }
+});
+
+// ---------- Chat de retouches ----------
+let chatHist = [], chatPending = null, chatAvailable = false;
+function chatStatus(t, cls = "") { const e = $("c-status"); e.textContent = t; e.className = "mail-status " + cls; }
+function renderChat() {
+  const log = $("chat-log");
+  if (!chatHist.length && !chatPending) return;
+  let h = "";
+  for (const e of chatHist) {
+    const undone = e.status === "annulée" ? " undone" : "";
+    h += `<div class="bubble me${undone}"><div class="txt">${esc(e.message)}</div><div class="meta">n°${e.n}${e.confirmed ? " · info confirmée par le commerçant" : ""} · ${esc(e.date || "")}</div></div>`;
+    const meta = e.status === "annulée" ? "annulée" : e.status === "ok"
+      ? `${e.remaining?.length ? e.remaining.length + " problème(s) restant(s) · " : "contrôles OK · "}${e.cost_usd ? money(e.cost_usd) + " · " : ""}${Math.round(e.duration_s || 0)} s`
+      : "échec";
+    const rem = e.remaining?.length ? `<ul style="margin:6px 0 0 16px;padding:0">${e.remaining.map((r) => `<li>${esc(r)}</li>`).join("")}</ul>` : "";
+    h += `<div class="bubble ai${e.status === "ok" || e.status === "annulée" ? "" : " err"}${undone}"><div class="txt">${md(e.reply).replace(/\n/g, "<br>")}</div>${rem}<div class="meta">${meta}</div></div>`;
+  }
+  if (chatPending) h += `<div class="bubble me"><div class="txt">${esc(chatPending)}</div></div><div class="bubble ai pending"><div class="txt">Le Builder applique la retouche</div></div>`;
+  log.innerHTML = h; log.scrollTop = log.scrollHeight;
+  const busy = !!chatPending;
+  $("c-send").disabled = busy || !chatAvailable;
+  $("c-undo").disabled = busy || !chatAvailable || !chatHist.some((e) => e.status === "ok" || e.status === "erreur");
+}
+async function loadChat() {
+  try {
+    const r = await fetch("/api/chat"); if (!r.ok) return;
+    const d = await r.json();
+    chatHist = d.history || []; chatAvailable = d.available;
+    if (d.busy && !chatPending) chatPending = "…";
+    if (!d.busy) chatPending = null;
+    if (d.available || chatHist.length) $("chat").classList.add("show");
+    if (!d.available) chatStatus("Chat disponible à la fin d'un lancement avec --live, ou avec : recode <site> --show");
+    else if (!chatPending) chatStatus("");
+    renderChat();
+  } catch (e) { /* serveur arrêté */ }
+}
+async function chatPost(path, body) {
+  const r = await fetch(path, { method: "POST", headers: { "Content-Type": "application/json", "X-ReCode-Token": TOKEN }, body: JSON.stringify(body || {}) });
+  const d = await r.json(); if (!r.ok) throw new Error(d.error); return d;
+}
+$("c-send").addEventListener("click", async () => {
+  const msg = $("c-msg").value.trim(); if (!msg) return;
+  $("c-send").disabled = true; chatStatus("Envoi…");
+  try {
+    await chatPost("/api/chat", { message: msg, confirmed: $("c-fact").checked });
+    $("c-msg").value = ""; $("c-fact").checked = false;
+    chatPending = msg; renderChat(); chatStatus("Le Builder travaille (1 à 3 min)…");
+  } catch (e) { $("c-send").disabled = false; chatStatus("Échec : " + e.message, "err"); }
+});
+$("c-msg").addEventListener("keydown", (e) => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) $("c-send").click(); });
+$("c-undo").addEventListener("click", async () => {
+  try { const d = await chatPost("/api/chat/undo"); chatStatus(`Retouche n°${d.undone.n} annulée.`, "ok"); loadChat(); reloadPreview(); }
+  catch (e) { chatStatus("Échec : " + e.message, "err"); }
 });
 
 $("theme-toggle").addEventListener("click", () => {

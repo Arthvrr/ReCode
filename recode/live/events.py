@@ -55,9 +55,12 @@ def start_bus(out_dir: Path) -> EventBus:
 
 def load_bus(out_dir: Path) -> EventBus:
     """Recharge un lancement passé (pour le revoir dans le tableau de bord)."""
+    global _bus
     path = out_dir / "events.jsonl"
     events = [json.loads(l) for l in path.read_text(encoding="utf-8").splitlines() if l.strip()]
-    return EventBus(None, replay=events)
+    # Les nouveaux événements (retouches faites depuis le chat) s'ajoutent au même fichier.
+    _bus = EventBus(path, replay=events)
+    return _bus
 
 
 def emit(type_: str, **data) -> None:
@@ -72,8 +75,8 @@ def agent_role(name: str) -> str:
     """Rattache un agent à sa colonne du tableau de bord."""
     if name.startswith(("image-", "scanner")):
         return "scanner"
-    if name.startswith("builder"):
+    if name.startswith(("builder", "retouche")):
         return "builder"
-    if name.startswith("verifier"):
+    if name.startswith(("verifier", "visuel")):
         return "verifier"
     return "other"

@@ -112,8 +112,8 @@ async def _pipeline(settings: Settings, first: int, runs: list[AgentRun], t0: fl
     emit("step", step="verify", status="running")
     for round_no in range(1, settings.max_rounds + 1):
         emit("round_start", round=round_no)
-        report, vrun = await verifier.verify(settings, content, round_no, log=log)
-        runs.append(vrun)
+        report, vruns = await verifier.verify(settings, content, round_no, log=log)
+        runs.extend(vruns)
         serious = _serious(report["issues"])
         log(f"  → tour {round_no} : {len(report['issues'])} problème(s), dont {len(serious)} bloquant(s)/important(s)")
         for i in serious:

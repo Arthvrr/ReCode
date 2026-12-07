@@ -19,6 +19,7 @@ dependencies = [
 
 [project.optional-dependencies]
 dev = ["pytest>=8"]
+visual = ["playwright>=1.45"]   # vérification visuelle : puis « playwright install chromium »
 
 [project.scripts]
 recode = "recode.cli:main"

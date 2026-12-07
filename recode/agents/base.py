@@ -42,6 +42,8 @@ class AgentRun:
     duration_s: float = 0.0
     is_error: bool = False
     tool_calls: list[str] = field(default_factory=list)
+    calls: int = 0                          # appels au modèle (mode --flex : pour la remise Flex)
+    flex_fallbacks: int = 0                 # appels Flex refusés, refaits au tarif normal
 
 
 async def run_agent(
