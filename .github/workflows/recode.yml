@@ -1,0 +1,100 @@
+# ReCode sur GitHub Actions : lancé À LA MAIN (onglet Actions → « ReCode » → Run workflow).
+#
+# L'URL du site à refaire vient d'une VARIABLE du repo, pas d'un fichier :
+#   Settings → Secrets and variables → Actions → onglet « Variables » → RECODE_URL
+# Si RECODE_URL est vide (ou absente), le workflow ne lance rien.
+#
+# Les clés, elles, sont des SECRETS (chiffrés, jamais affichés dans les journaux) :
+#   GEMINI_API_KEY (obligatoire), GOOGLE_PLACES_API_KEY (facultatif : ajoute les avis Google)
+#
+# Le résultat : un résumé sur la page du lancement + un zip « recode-<site> » avec tout le
+# dossier output/<site>/. Sur ton Mac : gh run download <id> -n <site> -D output, puis recode <url> --show
+# Le lancement sur ton Mac (recode <url>) marche exactement comme avant : les deux coexistent.
+
+name: ReCode
+
+on:
+  workflow_dispatch:
+    inputs:
+      flex:
+        description: "Mode économique Flex (-50 %, plusieurs heures)"
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+jobs:
+  rien-a-faire:
+    if: ${{ vars.RECODE_URL == '' }}
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          echo "La variable RECODE_URL est vide : rien à lancer." | tee -a "$GITHUB_STEP_SUMMARY"
+          echo "Renseigne-la dans Settings → Secrets and variables → Actions → Variables." >> "$GITHUB_STEP_SUMMARY"
+
+  recode:
+    if: ${{ vars.RECODE_URL != '' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 350          # GitHub coupe une tâche à 6 h
+    env:
+      # L'URL passe par une variable d'environnement (et pas directement dans la commande) :
+      # c'est la bonne pratique contre l'injection de commandes.
+      RECODE_URL: ${{ vars.RECODE_URL }}
+      GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+      GOOGLE_PLACES_API_KEY: ${{ secrets.GOOGLE_PLACES_API_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Installer ReCode et Chromium (vérification visuelle, captures)
+        run: |
+          pip install -e ".[visual]"
+          playwright install --with-deps chromium
+
+      - name: Lancer les agents
+        id: run
+        run: |
+          if [ -z "$GEMINI_API_KEY" ]; then
+            echo "::error::Le secret GEMINI_API_KEY manque (Settings → Secrets and variables → Actions)."
+            exit 1
+          fi
+          args=(--provider gemini)
+          [ "${{ inputs.flex }}" = "true" ] && args+=(--flex)
+          [ -n "$GOOGLE_PLACES_API_KEY" ] && args+=(--reviews)
+          slug=$(python -c "import os; from recode.cli import site_slug; print(site_slug(os.environ['RECODE_URL']))")
+          echo "slug=$slug" >> "$GITHUB_OUTPUT"
+          recode "$RECODE_URL" "${args[@]}"
+
+      - name: Résumé sur la page du lancement
+        if: always()
+        run: |
+          d="output/${{ steps.run.outputs.slug }}"
+          {
+            echo "## ReCode : $RECODE_URL"
+            if [ -f "$d/summary.json" ]; then
+              python - "$d/summary.json" <<'PY'
+          import json, sys
+          s = json.load(open(sys.argv[1]))
+          print(f"- Durée : {s['duration_min']} min · coût estimé : ${s['total_cost_usd']}")
+          print(f"- Tours de vérification : {s['rounds']} · problèmes restants : {len(s['remaining_issues'])}")
+          PY
+            fi
+            echo ""
+            echo "Récupérer le résultat sur ton Mac : \`gh run download ${{ github.run_id }} -n ${{ steps.run.outputs.slug }} -D output\` puis \`recode $RECODE_URL --show\`"
+            echo ""
+            [ -f "$d/REPORT.md" ] && cat "$d/REPORT.md"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Ranger le résultat (zip téléchargeable)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.run.outputs.slug || 'recode' }}
+          path: output/
+          retention-days: 7
+          if-no-files-found: ignore

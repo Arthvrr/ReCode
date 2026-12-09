@@ -130,6 +130,12 @@ async def _pipeline(settings: Settings, first: int, runs: list[AgentRun], t0: fl
         fix_run = await builder.fix(settings, serious, round_no, log=log)
         runs.append(fix_run)
 
+    # Captures du site fini (une par page + l'accueil sur téléphone) : pièces jointes du mail.
+    if settings.visual:
+        from . import visual
+        if await visual.refresh_preview(settings.out_dir, log=log):
+            log("  · captures pour le mail (une par page + accueil sur téléphone) : dossier apercu/")
+
     summary = {
         "url": settings.url,
         "site_dir": str(settings.site_dir),

@@ -41,7 +41,7 @@ def site_slug(url: str) -> str:
 
 def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(prog="recode", description="Refait automatiquement le site d'un petit commerce.")
-    p.add_argument("url", help="URL de l'ancien site, ex. https://www.linspiration.be")
+    p.add_argument("url", nargs="?", help="URL de l'ancien site, ex. https://www.linspiration.be")
     p.add_argument("--out", type=Path, default=Path("output"), help="dossier de sortie (défaut : ./output)")
     p.add_argument("--provider", choices=sorted(DEFAULT_MODELS), default=None,
                    help=f"fournisseur d'IA des agents (défaut : {DEFAULT_PROVIDER})")
@@ -62,6 +62,12 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--start-at", choices=STEPS, default="crawl",
                    help="reprendre à une étape (réutilise les fichiers déjà produits)")
     p.add_argument("--push", action="store_true", help="pousser le site dans un repo GitHub privé (via gh)")
+    p.add_argument("--publish", action="store_true",
+                   help="feu vert : publier le site DÉJÀ généré sur un repo public + GitHub Pages "
+                        "(sans relancer les agents ; relance-le après des retouches pour mettre à jour)")
+    p.add_argument("--yes", action="store_true", help="avec --publish : ne pas demander de confirmation")
+    p.add_argument("--suivi", action="store_true",
+                   help="ouvrir seulement le suivi des commerces (sans URL)")
     p.add_argument("--live", action="store_true", help="ouvrir le tableau de bord dans le navigateur et le garder ouvert à la fin "
                         "(sans --live, il tourne quand même : son adresse s'affiche au lancement)")
     p.add_argument("--show", action="store_true",
@@ -70,6 +76,10 @@ def main(argv: list[str] | None = None) -> int:
     args = p.parse_args(argv)
 
     _load_dotenv()
+    if args.suivi:
+        return _suivi(args.out, args.port)
+    if not args.url:
+        p.error("indique l'URL de l'ancien site (ou --suivi pour le suivi des commerces)")
     if args.flex:
         if args.provider != "gemini":
             print("✗ --flex n'existe qu'avec --provider gemini. (Anthropic a aussi une remise de 50 %, "
@@ -97,6 +107,8 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.show:
         return _show(settings, args.port)
+    if args.publish:
+        return _publish(settings, args.yes)
 
     # Le tableau de bord tourne TOUJOURS : avec --live il s'ouvre tout seul, sinon tu peux
     # ouvrir son adresse quand tu veux pendant le lancement.
@@ -159,6 +171,37 @@ def _keep_alive(url: str) -> None:
             time.sleep(3600)
     except KeyboardInterrupt:
         print()
+
+
+def _publish(settings: Settings, yes: bool) -> int:
+    from .publish import publish_pages, repo_name_for
+    first = not (settings.out_dir / "published.json").exists()
+    if first and not yes:
+        print(f"Le site sera PUBLIC sur GitHub (repo « {repo_name_for(settings.url)} » + GitHub Pages) : "
+              "toute personne qui a le lien pourra le voir (il reste invisible dans Google).")
+        if input("Publier ? [o/N] ").strip().lower() not in ("o", "oui", "y", "yes"):
+            print("Rien n'a été publié.")
+            return 1
+    try:
+        info = publish_pages(settings.out_dir, settings.url)
+    except Exception as e:
+        print(f"✗ Publication impossible : {e}", file=sys.stderr)
+        return 1
+    print(("✔ Publié" if first else "✔ Mis à jour") + f" : {info['url']}\n  Repo : {info['repo']}")
+    if first:
+        print("  GitHub Pages met 1 à 2 minutes à mettre le site en ligne. Le lien est déjà dans le mail du tableau de bord.")
+    return 0
+
+
+def _suivi(out: Path, port: int) -> int:
+    """Le suivi des commerces seul (sans lancement ni site)."""
+    from .live.events import EventBus
+    from .live.server import serve
+    out.mkdir(parents=True, exist_ok=True)
+    url = serve(EventBus(), out.resolve(), port=port, suivi_only=True) + "suivi"
+    print(f"Suivi des commerces : {url}")
+    _keep_alive(url)
+    return 0
 
 
 def _show(settings: Settings, port: int) -> int:

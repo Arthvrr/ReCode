@@ -306,6 +306,11 @@
   .btn.danger { background: var(--danger); border-color: var(--danger); color: #fff; }
   .btn[disabled] { opacity: .5; cursor: not-allowed; }
   .mail-status { font-size: 12.5px; color: var(--muted); }
+  .mail-att { display: grid; gap: 8px; font-size: 12.5px; color: var(--muted); }
+  .mail-att label { display: inline-flex; gap: 6px; align-items: center; cursor: pointer; }
+  .att-list { display: flex; gap: 10px; align-items: flex-end; flex-wrap: wrap; }
+  .att-list a { display: grid; gap: 4px; color: var(--muted); text-decoration: none; font-size: 11.5px; }
+  .att-list img { height: 120px; border-radius: 8px; border: 1px solid var(--border); object-fit: cover; object-position: top; }
   .mail-status.ok { color: var(--ok); } .mail-status.err { color: var(--danger); }
   .btn svg { width: 14px; height: 14px; }
   .banner { padding: 12px 16px; border-radius: 12px; font-size: 13.5px; display: none; }
@@ -359,6 +364,7 @@
     <span class="chip status-pill" id="h-status"><span class="dot" id="h-dot"></span><span id="h-status-txt">Connexion…</span></span>
   </div>
   <div class="header-right">
+    <a class="btn" href="#suivi" title="Les commerces contactés, en attente, gagnés…">Suivi des commerces</a>
     <span class="timer" id="h-timer" title="Durée du lancement">00:00</span>
     <button class="icon-btn" id="theme-toggle" type="button" aria-label="Basculer le thème clair / sombre" title="Thème clair / sombre">
       <svg class="sun"><use href="#i-sun"/></svg>
@@ -525,13 +531,23 @@
       <div class="mail-row"><label for="m-to">À</label><input class="mail-in" id="m-to" placeholder="adresse du commerçant"></div>
       <div class="mail-row"><label for="m-subj">Objet</label><input class="mail-in" id="m-subj"></div>
       <textarea class="mail-in" id="m-body" spellcheck="true"></textarea>
+      <div class="mail-att" id="m-att" hidden>
+        <label><input type="checkbox" id="m-attach" checked> Joindre les captures du nouveau site</label>
+        <div class="att-list" id="m-att-list"></div>
+      </div>
       <div class="mail-actions">
         <button class="btn" id="m-copy" type="button">Copier le texte</button>
-        <a class="btn" id="m-open" href="#">Ouvrir dans ma messagerie</a>
+        <a class="btn" id="m-open" href="#" title="Sans pièces jointes : ajoute toi-même les images du dossier apercu/">Ouvrir dans ma messagerie</a>
         <button class="btn primary" id="m-send" type="button">Envoyer</button>
         <span class="mail-status" id="m-status"></span>
       </div>
     </div>
+  </section>
+  <!-- Suivi des commerces (commun à tous les sites) : la page /suivi, intégrée ici -->
+  <section class="card" id="suivi" style="margin-top: 16px; overflow: hidden">
+    <div class="card-h"><h2>Suivi des commerces</h2><span class="sub">tous tes commerces, étape par étape (output/suivi.json)</span>
+      <div class="right"><a class="btn" href="/suivi" target="_blank">Ouvrir en grand</a></div></div>
+    <iframe id="suivi-frame" src="/suivi?embed=1" title="Suivi des commerces" style="width:100%;border:0;display:block;min-height:420px"></iframe>
   </section>
 </main>
 
@@ -717,6 +733,9 @@ function handle(ev) {
       chatPending = null;
       feed("builder", ev.status === "ok" ? "i-check" : "i-alert", `Retouche n°${ev.n} ${ev.status === "ok" ? "faite" : "en échec"}`, ev.reply, true);
       reloadPreview(); loadReport(); loadChat();
+      break;
+    case "preview_shots":
+      if (mailLoaded) renderAttachments(ev.files || []);
       break;
     case "chat_undo":
       feed("system", "i-loop", `Retouche n°${ev.n} annulée`, null, true);
@@ -1074,12 +1093,17 @@ async function loadMail() {
     const r = await fetch("/api/email"); if (!r.ok) return;
     const m = await r.json(); mailLoaded = true;
     $("m-to").value = m.to; $("m-subj").value = m.subject; $("m-body").value = m.body;
+    renderAttachments(m.attachments || []);
     $("mail").classList.add("show");
     $("banner-ok").insertAdjacentHTML("beforeend", ` · <a href="#mail">E-mail au commerçant ↓</a>`);
     if (m.sent) { $("m-send").disabled = true; mailStatus(`Déjà envoyé à ${m.sent.to} le ${m.sent.date}.`, "ok"); }
     else if (!m.can_send) { $("m-send").disabled = true; mailStatus("Envoi direct désactivé : ajoute SMTP_USER et SMTP_PASSWORD dans .env (ou utilise « Ouvrir dans ma messagerie »)."); }
     else if (!m.to) mailStatus("Aucune adresse trouvée sur l'ancien site : remplis le champ « À ».");
   } catch (e) { /* pas de mail pour ce lancement */ }
+}
+function renderAttachments(files) {
+  $("m-att").hidden = !files.length;
+  $("m-att-list").innerHTML = files.map((f) => `<a href="/out/${encodeURI(f)}" target="_blank"><img src="/out/${encodeURI(f)}?v=${Date.now()}" alt="">${esc(f.split("/").pop())}</a>`).join("");
 }
 $("m-copy").addEventListener("click", async () => {
   await navigator.clipboard.writeText(`Objet : ${$("m-subj").value}\n\n${$("m-body").value}`);
@@ -1100,11 +1124,11 @@ $("m-send").addEventListener("click", async () => {
   mailArmed = false; b.disabled = true; b.textContent = "Envoi…";
   try {
     const r = await fetch("/api/email/send", { method: "POST", headers: { "Content-Type": "application/json", "X-ReCode-Token": TOKEN },
-      body: JSON.stringify({ to: $("m-to").value.trim(), subject: $("m-subj").value, body: $("m-body").value }) });
+      body: JSON.stringify({ to: $("m-to").value.trim(), subject: $("m-subj").value, body: $("m-body").value, attach: $("m-attach").checked }) });
     const d = await r.json();
     if (!r.ok) throw new Error(d.error);
     b.textContent = "Envoyé ✓"; b.classList.replace("danger", "primary");
-    mailStatus(`Envoyé à ${d.sent.to} le ${d.sent.date}. Il est aussi dans tes « Messages envoyés ».`, "ok");
+    mailStatus(`Envoyé à ${d.sent.to} le ${d.sent.date}${d.sent.attachments?.length ? ` avec ${d.sent.attachments.length} capture(s)` : ""}. Il est aussi dans tes « Messages envoyés ».`, "ok");
   } catch (e) {
     b.disabled = false; b.textContent = "Envoyer"; b.classList.replace("danger", "primary");
     mailStatus("Échec : " + e.message, "err");
@@ -1165,10 +1189,15 @@ $("c-undo").addEventListener("click", async () => {
   catch (e) { chatStatus("Échec : " + e.message, "err"); }
 });
 
+// Le suivi intégré donne sa hauteur (pas de double barre de défilement) et suit le thème.
+window.addEventListener("message", (e) => {
+  if (e.origin === location.origin && e.data?.suiviHeight) $("suivi-frame").style.height = e.data.suiviHeight + "px";
+});
 $("theme-toggle").addEventListener("click", () => {
   const next = document.documentElement.getAttribute("data-theme") === "dark" ? "light" : "dark";
   document.documentElement.setAttribute("data-theme", next);
   localStorage.setItem("recode-theme", next);
+  $("suivi-frame").contentWindow?.postMessage({ theme: next }, location.origin);
 });
 
 // ======================================================================

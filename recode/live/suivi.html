@@ -1,0 +1,259 @@
+<!DOCTYPE html>
+<html lang="fr" data-theme="light">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ReCode · Suivi des commerces</title>
+<script>
+  (function () {
+    var saved = localStorage.getItem("recode-theme");
+    var dark = saved ? saved === "dark" : window.matchMedia("(prefers-color-scheme: dark)").matches;
+    document.documentElement.setAttribute("data-theme", dark ? "dark" : "light");
+  })();
+</script>
+<style>
+  :root {
+    --bg: #f5f6f8; --surface: #ffffff; --surface-2: #f9fafb; --border: #e5e7eb; --border-strong: #d1d5db;
+    --text: #0f172a; --muted: #64748b; --faint: #94a3b8;
+    --danger: #ef4444; --warning: #f59e0b; --ok: #10b981; --info: #3b82f6; --scanner: #6366f1;
+    --shadow: 0 1px 2px rgba(15, 23, 42, .04), 0 1px 3px rgba(15, 23, 42, .06);
+    --radius: 14px; --mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    color-scheme: light;
+  }
+  [data-theme="dark"] {
+    --bg: #0a0c10; --surface: #11141b; --surface-2: #151922; --border: #1f2430; --border-strong: #2b3242;
+    --text: #e6e9f0; --muted: #8b93a7; --faint: #5b6378; --shadow: 0 1px 2px rgba(0, 0, 0, .3);
+    color-scheme: dark;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; }
+  body { font: 14px/1.5 Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    background: var(--bg); color: var(--text); -webkit-font-smoothing: antialiased; }
+  a { color: inherit; }
+  header.top { position: sticky; top: 0; z-index: 20; display: flex; align-items: center; gap: 16px; padding: 12px 24px;
+    background: color-mix(in srgb, var(--surface) 85%, transparent); backdrop-filter: blur(10px); border-bottom: 1px solid var(--border); }
+  .brand { font-weight: 700; font-size: 16px; letter-spacing: -.01em; }
+  .brand small { font-weight: 500; color: var(--muted); }
+  .sp { flex: 1; }
+  .btn { display: inline-flex; align-items: center; gap: 6px; padding: 6px 11px; border-radius: 9px; border: 1px solid var(--border);
+    background: var(--surface); color: var(--text); font: inherit; font-size: 13px; cursor: pointer; text-decoration: none; }
+  .btn:hover { background: var(--surface-2); }
+  .btn.primary { background: var(--info); border-color: var(--info); color: #fff; }
+  .btn.danger { background: var(--danger); border-color: var(--danger); color: #fff; }
+  .btn.ghost { border-color: transparent; background: transparent; color: var(--muted); }
+  main { max-width: 1180px; margin: 0 auto; padding: 20px 24px 60px; display: grid; gap: 16px; }
+  .card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow); }
+  .kpis { display: grid; grid-template-columns: repeat(7, 1fr); gap: 10px; }
+  .kpi { padding: 12px 14px; cursor: pointer; border: 1px solid var(--border); }
+  .kpi.on { border-color: var(--c); box-shadow: 0 0 0 1px var(--c) inset; }
+  .kpi .label { font-size: 12px; color: var(--muted); display: flex; align-items: center; gap: 6px; }
+  .kpi .label::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--c); }
+  .kpi .value { font-size: 22px; font-weight: 700; margin-top: 2px; }
+  .add { display: grid; grid-template-columns: 1fr 1.3fr auto; gap: 10px; padding: 14px 16px; }
+  .in { width: 100%; padding: 8px 10px; border-radius: 9px; border: 1px solid var(--border); background: var(--surface-2);
+    color: var(--text); font: inherit; font-size: 13.5px; }
+  .in:focus { outline: 2px solid color-mix(in srgb, var(--info) 40%, transparent); border-color: var(--info); }
+  .row { padding: 16px 18px; display: grid; gap: 14px; }
+  .row-h { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .row-h .name { font-weight: 650; font-size: 15.5px; border: 1px solid transparent; background: transparent; padding: 3px 6px;
+    margin-left: -6px; border-radius: 7px; color: var(--text); font-family: inherit; min-width: 160px; }
+  .row-h .name:hover, .row-h .name:focus { border-color: var(--border); background: var(--surface-2); }
+  .old { font-family: var(--mono); font-size: 12px; color: var(--muted); text-decoration: none; }
+  .old:hover { text-decoration: underline; }
+  .badge { font-size: 12px; font-weight: 600; padding: 3px 9px; border-radius: 999px; color: var(--c);
+    background: color-mix(in srgb, var(--c) 13%, transparent); white-space: nowrap; }
+  .badge.alert { --c: var(--danger); }
+  /* Ligne du temps : une étape = une case à cocher + sa date */
+  .tl { display: grid; grid-template-columns: repeat(7, 1fr); position: relative; }
+  .step { display: grid; justify-items: center; gap: 4px; position: relative; text-align: center; }
+  .step::before { content: ""; position: absolute; top: 11px; left: -50%; width: 100%; height: 2px; background: var(--border); z-index: 0; }
+  .step:first-child::before { display: none; }
+  .step.done::before { background: var(--c); }
+  .step label { display: grid; justify-items: center; gap: 4px; cursor: pointer; z-index: 1; }
+  .step input[type=checkbox] { appearance: none; width: 24px; height: 24px; border-radius: 50%; border: 2px solid var(--border-strong);
+    background: var(--surface); margin: 0; cursor: pointer; display: grid; place-items: center; transition: .15s; }
+  .step input[type=checkbox]:checked { background: var(--c); border-color: var(--c); }
+  .step input[type=checkbox]:checked::after { content: "✓"; color: #fff; font-size: 13px; font-weight: 700; }
+  .step input[type=checkbox]:disabled { opacity: .35; cursor: not-allowed; }
+  .step .t { font-size: 12px; font-weight: 600; color: var(--muted); }
+  .step.done .t { color: var(--text); }
+  .step input[type=date] { font: inherit; font-size: 11.5px; color: var(--muted); border: 1px solid transparent; background: transparent;
+    border-radius: 6px; padding: 1px 3px; width: 112px; text-align: center; }
+  .step input[type=date]:hover, .step input[type=date]:focus { border-color: var(--border); }
+  .row-f { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; align-items: start; }
+  .row-f textarea { min-height: 38px; resize: vertical; }
+  .tools { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; font-size: 12px; color: var(--muted); }
+  code { word-break: break-all; font-family: var(--mono); font-size: 11.5px; background: var(--surface-2); border: 1px solid var(--border); padding: 2px 6px; border-radius: 6px; }
+  .empty { padding: 30px; text-align: center; color: var(--muted); }
+  .saved { font-size: 12px; color: var(--muted); }
+  .embed header.top { display: none; }
+  .embed body { background: var(--surface); }
+  .embed main { max-width: none; padding: 14px 16px 18px; }
+  .embed .card.row, .embed .add-card { box-shadow: none; }
+  @media (max-width: 900px) {
+    .kpis { grid-template-columns: repeat(4, 1fr); }
+    .add, .row-f { grid-template-columns: 1fr; }
+    .tl { grid-template-columns: repeat(4, 1fr); row-gap: 12px; }
+    .step::before { display: none; }
+  }
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="brand">ReCode <small>· Suivi des commerces</small></div>
+  <div class="sp"></div>
+  <span class="saved" id="saved"></span>
+  <a class="btn ghost" href="/" id="back">← Tableau de bord</a>
+  <button class="btn" id="theme" type="button" title="Thème clair / sombre">Thème</button>
+</header>
+<main>
+  <section class="kpis" id="kpis"></section>
+  <section class="card">
+    <form class="add" id="add">
+      <input class="in" id="a-name" placeholder="Nom du commerce (ex. Restaurant Au Tracteur)" required>
+      <input class="in" id="a-url" placeholder="Ancien site (ex. https://www.restaurant-au-tracteur.com)">
+      <button class="btn primary" type="submit">Ajouter</button>
+    </form>
+  </section>
+  <section id="list"></section>
+</main>
+<script>
+"use strict";
+const TOKEN = "__RECODE_TOKEN__";
+if ("__SUIVI_ONLY__" === "1") document.getElementById("back").remove();   // pas de tableau de bord de site ici
+// Intégré en bas du tableau de bord : sans en-tête, fond transparent, hauteur envoyée à la page parente.
+const EMBED = new URLSearchParams(location.search).has("embed");
+if (EMBED) {
+  document.documentElement.classList.add("embed");
+  new ResizeObserver(() => parent.postMessage({ suiviHeight: document.documentElement.scrollHeight }, location.origin))
+    .observe(document.body);
+  addEventListener("message", (e) => {
+    if (e.origin === location.origin && e.data?.theme) document.documentElement.setAttribute("data-theme", e.data.theme);
+  });
+}
+// Les étapes, dans l'ordre. Gagné et Perdu sont les deux fins possibles (l'une exclut l'autre).
+const STEPS = [
+  { k: "afaire", t: "À faire", c: "#94a3b8" },
+  { k: "genere", t: "Site généré", c: "#6366f1" },
+  { k: "contacte", t: "Contacté", c: "#3b82f6" },
+  { k: "relance", t: "Relance", c: "#f59e0b" },
+  { k: "discussion", t: "En discussion", c: "#0ea5e9" },
+  { k: "gagne", t: "Gagné (payé)", c: "#10b981" },
+  { k: "perdu", t: "Perdu", c: "#ef4444" },
+];
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const today = () => new Date().toISOString().slice(0, 10);
+const frDate = (d) => d ? new Date(d + "T12:00").toLocaleDateString("fr-BE", { day: "numeric", month: "short", year: "numeric" }) : "";
+let items = [], filter = null, saveTimer = null;
+
+function current(it) {          // l'étape la plus avancée cochée
+  if (it.steps?.perdu) return STEPS[6];
+  for (let i = 5; i >= 0; i--) if (it.steps?.[STEPS[i].k]) return STEPS[i];
+  return null;
+}
+function needsFollowUp(it) {    // simple rappel visuel : contacté il y a plus de 7 jours, sans suite
+  const s = it.steps || {};
+  if (!s.contacte || s.relance || s.discussion || s.gagne || s.perdu) return false;
+  return (Date.now() - new Date(s.contacte + "T12:00")) / 864e5 > 7;
+}
+
+function render() {
+  const counts = Object.fromEntries(STEPS.map((s) => [s.k, 0]));
+  items.forEach((it) => { const c = current(it); if (c) counts[c.k]++; });
+  $("kpis").innerHTML = STEPS.map((s) => `<div class="card kpi${filter === s.k ? " on" : ""}" style="--c:${s.c}" data-k="${s.k}">
+    <div class="label">${s.t}</div><div class="value">${counts[s.k]}</div></div>`).join("");
+  const shown = items.filter((it) => !filter || current(it)?.k === filter);
+  $("list").innerHTML = shown.length ? shown.map(rowHtml).join("") :
+    `<div class="card empty">${items.length ? "Aucun commerce à cette étape." : "Ajoute ton premier commerce ci-dessus : tu coches ensuite chaque étape au fil du temps."}</div>`;
+  $("list").style.display = "grid"; $("list").style.gap = "12px";
+}
+
+function rowHtml(it) {
+  const cur = current(it), s = it.steps || {};
+  const steps = STEPS.map((st, i) => {
+    const done = !!s[st.k];
+    const locked = (st.k === "gagne" && s.perdu) || (st.k === "perdu" && s.gagne);
+    return `<div class="step${done ? " done" : ""}" style="--c:${st.c}">
+      <label><input type="checkbox" data-act="step" data-id="${it.id}" data-k="${st.k}"${done ? " checked" : ""}${locked ? " disabled" : ""}>
+      <span class="t">${st.t}</span></label>
+      ${done ? `<input type="date" data-act="date" data-id="${it.id}" data-k="${st.k}" value="${esc(s[st.k])}" title="Modifier la date">` : `<span class="t" style="font-weight:400;color:var(--faint)">—</span>`}
+    </div>`;
+  }).join("");
+  const url = it.url ? (/^https?:\/\//.test(it.url) ? it.url : "https://" + it.url) : "";
+  return `<article class="card row">
+    <div class="row-h">
+      <input class="name" data-act="field" data-f="name" data-id="${it.id}" value="${esc(it.name)}" aria-label="Nom du commerce">
+      ${url ? `<a class="old" href="${esc(url)}" target="_blank" rel="noopener">${esc(url.replace(/^https?:\/\/(www\.)?/, "").replace(/\/$/, ""))}</a>` : ""}
+      ${cur ? `<span class="badge" style="--c:${cur.c}">${cur.t}</span>` : ""}
+      ${needsFollowUp(it) ? `<span class="badge alert">à relancer (contacté le ${frDate(s.contacte)})</span>` : ""}
+      <div class="sp"></div>
+      <button class="btn ghost" data-act="del" data-id="${it.id}" type="button">Supprimer</button>
+    </div>
+    <div class="tl">${steps}</div>
+    <div class="row-f">
+      <input class="in" data-act="field" data-f="preview" data-id="${it.id}" value="${esc(it.preview || "")}" placeholder="Lien de l'aperçu (GitHub Pages), facultatif">
+      <textarea class="in" data-act="field" data-f="notes" data-id="${it.id}" placeholder="Notes : réponse, prix convenu, paiement…">${esc(it.notes || "")}</textarea>
+    </div>
+    ${url ? `<div class="tools">Tableau de bord de ce site : <code>recode ${esc(url)} --show</code>
+      <button class="btn ghost" data-act="copy" data-cmd="recode ${esc(url)} --show" type="button">Copier</button>
+      ${it.preview ? `· <a href="${esc(it.preview)}" target="_blank" rel="noopener">Ouvrir l'aperçu</a>` : ""}</div>` : ""}
+  </article>`;
+}
+
+function save() {
+  clearTimeout(saveTimer);
+  $("saved").textContent = "Enregistrement…";
+  saveTimer = setTimeout(async () => {
+    try {
+      const r = await fetch("/api/suivi", { method: "POST", headers: { "Content-Type": "application/json", "X-ReCode-Token": TOKEN },
+        body: JSON.stringify({ items }) });
+      if (!r.ok) throw new Error((await r.json()).error);
+      $("saved").textContent = "Enregistré ✓ (output/suivi.json)";
+    } catch (e) { $("saved").textContent = "Échec de l'enregistrement : " + e.message; }
+  }, 300);
+}
+const byId = (id) => items.find((x) => x.id === id);
+
+$("add").addEventListener("submit", (e) => {
+  e.preventDefault();
+  const name = $("a-name").value.trim(); if (!name) return;
+  items.unshift({ id: Date.now().toString(36), name, url: $("a-url").value.trim(), preview: "", notes: "",
+                  steps: { afaire: today() }, created: today() });
+  $("a-name").value = ""; $("a-url").value = "";
+  filter = null; render(); save();
+});
+$("kpis").addEventListener("click", (e) => {
+  const k = e.target.closest(".kpi")?.dataset.k; if (!k) return;
+  filter = filter === k ? null : k; render();
+});
+document.addEventListener("change", (e) => {
+  const d = e.target.dataset, it = d.id && byId(d.id); if (!it) return;
+  it.steps = it.steps || {};
+  if (d.act === "step") { if (e.target.checked) it.steps[d.k] = today(); else delete it.steps[d.k]; render(); save(); }
+  if (d.act === "date" && e.target.value) { it.steps[d.k] = e.target.value; render(); save(); }
+  if (d.act === "field") { it[d.f] = e.target.value; if (d.f === "preview") render(); save(); }
+});
+let armed = null;
+document.addEventListener("click", async (e) => {
+  const b = e.target.closest("button[data-act]"); if (!b) return;
+  if (b.dataset.act === "copy") { await navigator.clipboard.writeText(b.dataset.cmd); b.textContent = "Copié ✓"; return; }
+  if (b.dataset.act === "del") {
+    if (armed !== b.dataset.id) {            // 1er clic : confirmer
+      armed = b.dataset.id; b.textContent = "Confirmer la suppression"; b.classList.replace("ghost", "danger");
+      setTimeout(() => { if (armed === b.dataset.id) { armed = null; render(); } }, 4000); return;
+    }
+    items = items.filter((x) => x.id !== b.dataset.id); armed = null; render(); save();
+  }
+});
+$("theme").addEventListener("click", () => {
+  const next = document.documentElement.getAttribute("data-theme") === "dark" ? "light" : "dark";
+  document.documentElement.setAttribute("data-theme", next); localStorage.setItem("recode-theme", next);
+});
+(async () => {
+  try { items = (await (await fetch("/api/suivi")).json()).items || []; } catch (e) { items = []; }
+  render();
+})();
+</script>
+</body>
+</html>

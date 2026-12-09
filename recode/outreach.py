@@ -41,16 +41,34 @@ def template_text() -> str:
     return (custom if custom.exists() else DEFAULT_TEMPLATE).read_text(encoding="utf-8")
 
 
-def build_email(content: dict, slug: str) -> dict:
+def published_url(out_dir: Path | None) -> str | None:
+    """Adresse GitHub Pages si le site a été publié avec --publish."""
+    p = out_dir / "published.json" if out_dir else None
+    return json.loads(p.read_text(encoding="utf-8")).get("url") if p and p.exists() else None
+
+
+def attachments(out_dir: Path) -> list[Path]:
+    """Captures du nouveau site à joindre au mail (faites à la fin du lancement)."""
+    d = out_dir / "apercu"
+    if not d.exists():
+        return []
+    # L'accueil d'abord (ordinateur puis téléphone), puis les autres pages.
+    order = {"apercu-index.jpg": 0, "apercu-index-telephone.jpg": 1}
+    return sorted(d.glob("apercu-*.jpg"), key=lambda f: (order.get(f.name, 2), f.name))
+
+
+def build_email(content: dict, slug: str, out_dir: Path | None = None) -> dict:
     """Renvoie {"to", "subject", "body"} prêt à relire et à envoyer."""
     b, c = content.get("business", {}), content.get("contact", {})
     emails = c.get("emails", [])
     to = emails[0] if emails else ""
     domain = re.sub(r"^https?://(www\.)?", "", content.get("source_url", "")).strip("/")
-    site_url = os.environ.get("RECODE_SITE_URL", "[lien vers le nouveau site]").replace("{slug}", slug)
+    site_url = published_url(out_dir) or \
+        os.environ.get("RECODE_SITE_URL", "[lien vers le nouveau site]").replace("{slug}", slug)
     phone = os.environ.get("RECODE_PHONE", "")
     values = _Keep(
         nom_commerce=b.get("name", "votre commerce"),
+        salutation="Bonjour,",
         region=os.environ.get("RECODE_REGION", (c.get("address") or {}).get("city", "")),
         site_url=site_url,
         domaine=domain,
@@ -72,8 +90,10 @@ def smtp_ready() -> bool:
     return bool(os.environ.get("SMTP_USER") and os.environ.get("SMTP_PASSWORD"))
 
 
-def send_email(to: str, subject: str, body: str, out_dir: Path, force: bool = False) -> dict:
-    """Envoie le mail (SMTP, Gmail par défaut) et le note dans email_sent.json."""
+def send_email(to: str, subject: str, body: str, out_dir: Path, force: bool = False,
+               attach: bool = True) -> dict:
+    """Envoie le mail (SMTP, Gmail par défaut), avec les captures en pièces jointes,
+    et le note dans email_sent.json."""
     if not EMAIL_RX.match(to or ""):
         raise ValueError(f"Adresse e-mail invalide : {to!r}")
     log = out_dir / "email_sent.json"
@@ -88,11 +108,15 @@ def send_email(to: str, subject: str, body: str, out_dir: Path, force: bool = Fa
     msg["To"] = to
     msg["Subject"] = subject
     msg.set_content(body)
+    files = attachments(out_dir) if attach else []
+    for f in files:
+        msg.add_attachment(f.read_bytes(), maintype="image", subtype="jpeg", filename=f.name)
     host = os.environ.get("SMTP_HOST", "smtp.gmail.com")
     port = int(os.environ.get("SMTP_PORT", "465"))
     with smtplib.SMTP_SSL(host, port, timeout=30) as s:
         s.login(user, os.environ["SMTP_PASSWORD"])
         s.send_message(msg)
-    info = {"to": to, "subject": subject, "date": time.strftime("%d/%m/%Y %H:%M")}
+    info = {"to": to, "subject": subject, "date": time.strftime("%d/%m/%Y %H:%M"),
+            "attachments": [f.name for f in files]}
     log.write_text(json.dumps(info, ensure_ascii=False, indent=1), encoding="utf-8")
     return info

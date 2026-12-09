@@ -6,6 +6,7 @@ Routes :
                    chaque événement dès qu'il se produit (pas besoin de rafraîchir)
     /out/<chemin>  les fichiers du dossier de travail (nouveau site, miniatures, rapports)
     /api/email     le mail de prospection prêt à relire (GET) ; /api/email/send l'envoie (POST)
+    /suivi         le suivi des commerces (tous les sites) ; /api/suivi le lit (GET) et l'enregistre (POST)
     /api/chat      le chat de retouches (GET : historique ; POST : nouvelle demande) ;
                    /api/chat/undo annule la dernière retouche (POST). Voir recode/chat.py.
 
@@ -32,10 +33,15 @@ from urllib.parse import unquote, urlparse
 from .events import EventBus
 
 DASHBOARD = Path(__file__).with_name("dashboard.html")
+SUIVI = Path(__file__).with_name("suivi.html")
 
 
-def _handler(bus: EventBus, out_dir: Path, settings=None, chat_ready: threading.Event | None = None):
+def _handler(bus: EventBus, out_dir: Path, settings=None, chat_ready: threading.Event | None = None,
+             suivi_only: bool = False):
     root = out_dir.resolve()
+    # Le suivi est commun à tous les sites : output/suivi.json (à côté des dossiers des sites).
+    suivi_file = (root if suivi_only else root.parent) / "suivi.json"
+    suivi_lock = threading.Lock()
     token = secrets.token_urlsafe(24)
     chat_lock = threading.Lock()          # une seule retouche à la fois
 
@@ -62,6 +68,17 @@ def _handler(bus: EventBus, out_dir: Path, settings=None, chat_ready: threading.
 
         def do_GET(self):
             path = unquote(urlparse(self.path).path)
+            if path in ("/", "/index.html") and suivi_only:
+                self.send_response(302); self.send_header("Location", "/suivi"); self.end_headers()
+                return
+            if path == "/suivi":
+                page = SUIVI.read_text(encoding="utf-8").replace("__RECODE_TOKEN__", token) \
+                    .replace("__SUIVI_ONLY__", "1" if suivi_only else "0")
+                return self._send(200, page.encode("utf-8"), "text/html; charset=utf-8")
+            if path == "/api/suivi":
+                with suivi_lock:
+                    data = json.loads(suivi_file.read_text(encoding="utf-8")) if suivi_file.exists() else []
+                return self._json(200, {"items": data})
             if path in ("/", "/index.html"):
                 page = DASHBOARD.read_text(encoding="utf-8").replace("__RECODE_TOKEN__", token)
                 return self._send(200, page.encode("utf-8"), "text/html; charset=utf-8")
@@ -87,13 +104,13 @@ def _handler(bus: EventBus, out_dir: Path, settings=None, chat_ready: threading.
             self._send(code, json.dumps(data, ensure_ascii=False).encode("utf-8"), "application/json; charset=utf-8")
 
         def _email(self):
-            from ..outreach import build_email, smtp_ready
+            from ..outreach import attachments, build_email, smtp_ready
             cfile = root / "content.json"
             if not cfile.exists():
                 return self._json(404, {"error": "content.json absent"})
-            mail = build_email(json.loads(cfile.read_text(encoding="utf-8")), root.name)
+            mail = build_email(json.loads(cfile.read_text(encoding="utf-8")), root.name, root)
             sent = root / "email_sent.json"
-            mail.update(can_send=smtp_ready(),
+            mail.update(can_send=smtp_ready(), attachments=[str(f.relative_to(root)) for f in attachments(root)],
                         sent=json.loads(sent.read_text(encoding="utf-8")) if sent.exists() else None)
             return self._json(200, mail)
 
@@ -117,15 +134,25 @@ def _handler(bus: EventBus, out_dir: Path, settings=None, chat_ready: threading.
 
         def do_POST(self):
             path = urlparse(self.path).path
-            if path not in ("/api/email/send", "/api/chat", "/api/chat/undo"):
+            if path not in ("/api/email/send", "/api/chat", "/api/chat/undo", "/api/suivi"):
                 return self._json(404, {"error": "introuvable"})
             if not self._authorized():
                 return self._json(403, {"error": "requête refusée (jeton invalide)"})
             try:
                 data = self._body()
+                if path == "/api/suivi":
+                    items = data.get("items")
+                    if not isinstance(items, list) or not all(isinstance(i, dict) for i in items):
+                        return self._json(400, {"error": "format invalide"})
+                    with suivi_lock:
+                        tmp = suivi_file.with_suffix(".tmp")
+                        tmp.write_text(json.dumps(items, ensure_ascii=False, indent=1), encoding="utf-8")
+                        tmp.replace(suivi_file)        # écriture atomique : jamais de fichier à moitié écrit
+                    return self._json(200, {"ok": True})
                 if path == "/api/email/send":
                     from ..outreach import send_email
-                    info = send_email(data.get("to", ""), data.get("subject", ""), data.get("body", ""), root)
+                    info = send_email(data.get("to", ""), data.get("subject", ""), data.get("body", ""), root,
+                                      attach=bool(data.get("attach", True)))
                     return self._json(200, {"ok": True, "sent": info})
                 if settings is None or chat_ready is None or not chat_ready.is_set():
                     return self._json(409, {"error": "Le chat est disponible une fois le lancement terminé "
@@ -171,14 +198,14 @@ def _handler(bus: EventBus, out_dir: Path, settings=None, chat_ready: threading.
 
 
 def serve(bus: EventBus, out_dir: Path, port: int = 8765, open_browser: bool = True,
-          settings=None, chat_ready: threading.Event | None = None) -> str:
+          settings=None, chat_ready: threading.Event | None = None, suivi_only: bool = False) -> str:
     """Démarre le serveur en arrière-plan et renvoie son adresse.
 
     settings + chat_ready : active le chat de retouches une fois chat_ready.set() appelé
     (quand le lancement est fini : on ne retouche pas un site en pleine construction)."""
     for p in range(port, port + 20):              # premier port libre
         try:
-            server = ThreadingHTTPServer(("127.0.0.1", p), _handler(bus, out_dir, settings, chat_ready))
+            server = ThreadingHTTPServer(("127.0.0.1", p), _handler(bus, out_dir, settings, chat_ready, suivi_only))
             break
         except OSError:
             continue
@@ -188,5 +215,5 @@ def serve(bus: EventBus, out_dir: Path, port: int = 8765, open_browser: bool = T
     threading.Thread(target=server.serve_forever, daemon=True).start()
     url = f"http://127.0.0.1:{server.server_port}/"
     if open_browser:
-        webbrowser.open(url)
+        webbrowser.open(url + ("suivi" if suivi_only else ""))
     return url

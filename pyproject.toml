@@ -28,5 +28,5 @@ recode = "recode.cli:main"
 include = ["recode*"]
 
 [tool.setuptools.package-data]
-"recode.live" = ["dashboard.html"]
+"recode.live" = ["dashboard.html", "suivi.html"]
 "recode" = ["templates/*.txt"]

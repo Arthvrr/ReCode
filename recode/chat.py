@@ -225,6 +225,10 @@ async def _retouch(settings: Settings, message: str, confirmed: bool, hist: list
         runs.append(await builder.fix(settings, new, round_no=f"retouche-{n}", log=log))
         new = [i for i in _serious(await _checks(settings, content, n, "final")) if i["description"] not in before]
 
+    if settings.visual:                 # les captures du mail suivent les retouches
+        from . import visual
+        await visual.refresh_preview(settings.out_dir, log=log)
+
     entry = {
         "n": n, "message": message, "confirmed": confirmed, "fact": confirmed, "status": "ok",
         "reply": (run.text or "Retouche faite.").strip(),

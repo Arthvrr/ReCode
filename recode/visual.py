@@ -209,3 +209,64 @@ async def visual_review(settings, content: dict, round_no: int, issues_schema: d
             i["source"] = "agent visuel"
             seen.append(i)
     return auto + seen, run
+
+
+# ---------------------------------------------------------------- captures pour le mail
+
+DESKTOP_VIEW = (1440, 900)      # haut de chaque page, comme sur un écran d'ordinateur
+PHONE_VIEW = (390, 844)         # accueil sur téléphone (format iPhone, écran Retina)
+
+
+async def preview_shots(site_dir: Path, dest_dir: Path) -> list[Path]:
+    """Une capture par page HTML du site (haut de page, sur ordinateur) + l'accueil sur téléphone.
+    Ces images partent en pièces jointes du mail de prospection."""
+    from playwright.async_api import async_playwright
+
+    pages = sorted(site_dir.glob("*.html"), key=lambda p: (p.name != "index.html", p.name))
+    if not pages:
+        return []
+    dest_dir.mkdir(parents=True, exist_ok=True)
+    for old in dest_dir.glob("apercu-*.jpg"):       # pages supprimées depuis : on repart de zéro
+        old.unlink()
+    jobs = [(p, f"apercu-{p.stem}.jpg", DESKTOP_VIEW, 1, False) for p in pages]
+    if (site_dir / "index.html").exists():
+        jobs.insert(1, (site_dir / "index.html", "apercu-index-telephone.jpg", PHONE_VIEW, 2, True))
+    out = []
+    async with async_playwright() as p:
+        browser = await _launch(p)
+        try:
+            for html, name, (w, h), scale, mobile in jobs:
+                page = await browser.new_page(viewport={"width": w, "height": h},
+                                              device_scale_factor=scale, is_mobile=mobile, has_touch=mobile)
+                try:
+                    await page.goto(html.resolve().as_uri(), wait_until="networkidle", timeout=20000)
+                except Exception:
+                    pass
+                await page.wait_for_timeout(800)          # polices et animations d'apparition
+                png = dest_dir / (Path(name).stem + ".png")
+                await page.screenshot(path=str(png))
+                await page.close()
+                with Image.open(png) as im:
+                    im.convert("RGB").save(dest_dir / name, "JPEG", quality=82, optimize=True)
+                png.unlink()
+                out.append(dest_dir / name)
+        finally:
+            await browser.close()
+    return out
+
+
+def preview_dir(out_dir: Path) -> Path:
+    return out_dir / "apercu"
+
+
+async def refresh_preview(out_dir: Path, log=print) -> list[Path]:
+    """Refait les captures du mail ; ne fait jamais échouer le lancement."""
+    if not available():
+        return []
+    try:
+        shots = await preview_shots(out_dir / "site", preview_dir(out_dir))
+    except Exception as e:
+        log(f"  ⚠ captures pour le mail impossibles : {e}")
+        return []
+    emit("preview_shots", files=[str(s.relative_to(out_dir)) for s in shots])
+    return shots

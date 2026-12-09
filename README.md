@@ -334,6 +334,50 @@ traite des requêtes **isolées** en différé, jusqu'à 24 h. Or nos agents fon
 (le modèle demande un outil, on lui répond, il continue) : chaque aller-retour attendrait son tour.
 Flex donne la même remise en gardant la conversation. Avec `--provider claude`, `--flex` est refusé.
 
+## Lancer ReCode sur GitHub Actions (en plus de ton Mac)
+
+Le lancement sur ton Mac (`recode <url>`) ne change pas. En plus, le workflow
+`.github/workflows/recode.yml` fait tourner les mêmes agents sur un ordinateur de GitHub :
+
+1. **Une seule fois** : dans le repo ReCode sur github.com, *Settings → Secrets and variables → Actions* :
+   - onglet **Secrets** : `GEMINI_API_KEY` (et `GOOGLE_PLACES_API_KEY` pour les avis Google) ;
+   - onglet **Variables** : `RECODE_URL`.
+2. **Pour un site** : mets son adresse dans la variable `RECODE_URL`, puis *Actions → ReCode → Run workflow*
+   (case « Flex » cochée par défaut : -50 %, plusieurs heures). Si `RECODE_URL` est vide, rien ne se lance.
+3. **Le résultat** : sur la page du lancement, un résumé (coût, problèmes, rapport) et un zip au nom du site.
+   Sur ton Mac : `gh run download <id> -n <site> -D output` puis `recode <url> --show`
+   (tableau de bord complet, chat de retouches, e-mail). Le zip est gardé 7 jours.
+
+Garde le repo ReCode **privé** : les zips et journaux d'un repo public sont visibles par tous.
+
+## Publier le site (ton feu vert)
+
+```bash
+recode https://www.restaurant-au-tracteur.com --publish
+```
+
+Crée le repo **public** `restaurant-au-tracteur` sur ton compte GitHub, y pousse le site et active
+**GitHub Pages** : le site est en ligne sur `https://<toi>.github.io/restaurant-au-tracteur/` en une à deux
+minutes, et ce lien remplace automatiquement `{site_url}` dans le mail. Aucun agent n'est relancé. Après des
+retouches, relance la même commande : le repo est mis à jour et Pages republie tout seul. Sur le plan gratuit
+de GitHub, Pages n'existe que pour les repos publics ; le site garde sa balise `noindex` (absent de Google).
+Il faut `gh` installé et connecté (`brew install gh && gh auth login`).
+
+## Captures en pièces jointes du mail
+
+À la fin de chaque lancement (et après chaque retouche), ReCode prend une capture du haut de **chaque page**
+du site (format ordinateur, 1440×900) et une de l'accueil sur téléphone, dans le dossier `apercu/`.
+Elles s'affichent sous le mail dans le tableau de bord et partent en pièces jointes quand tu cliques
+« Envoyer » (case « Joindre les captures »). Nécessite la vérification visuelle (Playwright).
+
+## Suivi des commerces
+
+Tout en bas du tableau de bord (raccourci « Suivi des commerces » en haut), ou seul avec `recode --suivi`. Tu ajoutes toi-même
+chaque commerce et tu coches chaque étape (À faire → Site généré → Contacté → Relance → En discussion →
+Gagné (payé) / Perdu) : la date du jour s'inscrit (modifiable) et ça dessine sa ligne du temps. Notes et lien
+de l'aperçu par commerce. Un badge « à relancer » apparaît 7 jours après « Contacté » sans suite. Rien n'est
+coché automatiquement. Tout est dans `output/suivi.json`.
+
 ## Coûts et durée
 
 Avec Claude, chaque agent affiche son coût en dollars, et `summary.json` fait le total.
